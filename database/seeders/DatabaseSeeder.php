@@ -15,6 +15,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        /*
+         * INSTRUKSI FAQIH (Branch: feat/database-schema)
+         * -------------------------------------------------------------------
+         * Panggil $this->call(WafGuardDemoSeeder::class); agar `php artisan migrate --seed`
+         * langsung mengisi demo template, company workspace, members, users, dan tiket awal.
+         */
         // User::factory(10)->create();
 
         User::factory()->create([

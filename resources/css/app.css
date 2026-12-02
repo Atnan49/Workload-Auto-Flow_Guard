@@ -1,3 +1,10 @@
+/*
+ * INSTRUKSI WIBI (Branch: feat/frontend-ui)
+ * ---------------------------------------------------------------------------
+ * Tambahkan token tema Tailwind v4 (@theme) & utility kustom WafGuard di sini:
+ * - Palet utama Telemetry Control Room (tanpa template eksternal).
+ * - Warna status sirkuit: CLOSED (emerald), HALF-OPEN (amber), OPEN (rose).
+ */
 @import 'tailwindcss';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';

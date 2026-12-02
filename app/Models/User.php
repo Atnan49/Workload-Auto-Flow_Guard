@@ -1,5 +1,14 @@
 <?php
 
+/*
+ * INSTRUKSI FAQIH (Branch: feat/database-schema)
+ * ---------------------------------------------------------------------------
+ * 1. Tambahkan 'role' ke #[Fillable(['name', 'email', 'password', 'role'])].
+ * 2. Tambahkan cast 'role' => UserRole::class di casts().
+ * 3. Tambahkan relasi member(): HasOne ke App\Models\Member (nullable untuk user Lead tanpa member).
+ * 4. Tambahkan relasi workspaces(): HasMany ke App\Models\Workspace (owner_user_id).
+ */
+
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;

@@ -1,3 +1,12 @@
+{{--
+INSTRUKSI WIBI (Branch: feat/frontend-ui)
+---------------------------------------------------------------------------
+Kustomisasi App Shell Layout WafGuard (tanpa template siap pakai):
+- Navbar responsif (desktop + mobile drawer Alpine.js) menghubungkan:
+  /, /lapor, /cs-desk, /control-room, /workspace, /audit, /settings.
+- Tampilkan indikator mode aktif (Demo Sandbox vs NusaShop Live) & Simulated Clock.
+- Pastikan tetap merender {{ $slot }} beserta @vite & @livewireStyles/@livewireScripts.
+--}}
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>

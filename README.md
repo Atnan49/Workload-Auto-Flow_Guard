@@ -11,45 +11,87 @@
 
 ---
 
-## Setup Lokal (Tanpa XAMPP)
+## Prasyarat Device (Tanpa XAMPP)
+- **PHP 8.3+** (pastikan ekstensi `pdo_sqlite` / `pdo_mysql`, `curl`, `openssl`, `mbstring`, `zip` aktif)
+- **Composer** & **Node.js 20+ (npm)**
+- **Git**
+- *(Opsional)* **Docker** + MySQL Workbench jika ingin menjalankan MySQL 8 lokal tanpa XAMPP
 
-Prasyarat: **PHP 8.3+**, **Composer**, **Node.js 20+**.
+---
 
-### Opsi 1: SQLite Zero-Config (Tercepat untuk Dev & Testing)
+## Setup Pertama Kali di Device Wibi (Frontend — `feat/frontend-ui`)
+
+1. **Clone & masuk ke branch khusus Frontend:**
+   ```bash
+   git clone https://github.com/Atnan49/Workload-Auto-Flow_Guard.git
+   cd Workload-Auto-Flow_Guard
+   git checkout -b feat/frontend-ui origin/feat/frontend-ui
+   ```
+2. **Install dependensi & siapkan environment lokal (SQLite zero-config):**
+   ```bash
+   composer install
+   cp .env.example .env
+   php artisan key:generate
+   touch database/database.sqlite   # di PowerShell: New-Item database/database.sqlite -ItemType File
+   php artisan migrate
+   npm install
+   ```
+3. **Jalankan server lokal & Tailwind Vite:**
+   ```bash
+   composer run dev
+   ```
+   *(Atau 2 terminal terpisah: `php artisan serve` dan `npm run dev`.)*
+4. **Cek file yang menjadi tanggung jawab Wibi** (semuanya sudah diberi komentar `INSTRUKSI WIBI`):
+   - `app/Livewire/*`
+   - `resources/views/livewire/*` & `resources/views/components/*`
+   - `resources/views/layouts/app.blade.php`
+   - `resources/css/app.css` & `resources/js/app.js`
+   - `routes/web.php`
+
+---
+
+## Setup Pertama Kali di Device Faqih (Database — `feat/database-schema`)
+
+1. **Clone & masuk ke branch khusus Database:**
+   ```bash
+   git clone https://github.com/Atnan49/Workload-Auto-Flow_Guard.git
+   cd Workload-Auto-Flow_Guard
+   git checkout -b feat/database-schema origin/feat/database-schema
+   ```
+2. **Install dependensi & siapkan database lokal (pilih salah satu):**
+   ```bash
+   composer install
+   cp .env.example .env
+   php artisan key:generate
+   npm install
+   ```
+   - **Opsi A — SQLite (tercepat, langsung jalan):**
+     ```bash
+     touch database/database.sqlite   # di PowerShell: New-Item database/database.sqlite -ItemType File
+     php artisan migrate
+     ```
+   - **Opsi B — MySQL 8 via Docker (tanpa XAMPP):**
+     ```bash
+     docker compose up -d
+     ```
+     Lalu ubah bagian DB di `.env` menjadi `DB_CONNECTION=mysql`, `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_DATABASE=wafguard`, `DB_USERNAME=wafguard`, `DB_PASSWORD=secret`, lalu jalankan `php artisan migrate`.
+3. **Cek file yang menjadi tanggung jawab Faqih** (semuanya sudah diberi komentar `INSTRUKSI FAQIH`):
+   - `app/Enums/*`
+   - `database/migrations/2026_12_02_*`
+   - `app/Models/*` (termasuk `User.php`)
+   - `database/factories/*`
+   - `database/seeders/WafGuardDemoSeeder.php` & `DatabaseSeeder.php`
+
+---
+
+## Setup di Device Atnan (Backend — `feat/backend-engine`)
+
 ```bash
-composer install
-cp .env.example .env
-php artisan key:generate
-php artisan migrate --seed
-npm install
-composer run dev
+git checkout -b feat/backend-engine origin/feat/backend-engine
+# Isi JEV_API_KEY di .env (jika kosong, otomatis pakai DeterministicFallbackEvaluator)
 ```
-
-### Opsi 2: MySQL 8 via Docker (Opsional, Kompatibel MySQL Workbench)
-```bash
-docker compose up -d
-```
-Lalu ubah bagian DB di `.env` ke:
-```env
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=wafguard
-DB_USERNAME=wafguard
-DB_PASSWORD=secret
-```
-Jalankan `php artisan migrate --seed` dan `php artisan test`.
-
-### Konfigurasi TypeSafe AI Jev
-Isi API key pada `.env`:
-```env
-JEV_PROVIDER=typesafe
-JEV_ENDPOINT=https://api.typesafe.ai/v1/systemone
-JEV_MODEL=jev-latest
-JEV_API_KEY=your_api_key_here
-JEV_TIMEOUT_MS=3000
-```
-*(Jika `JEV_API_KEY` kosong saat demo/testing lokal, sistem otomatis memakai `DeterministicFallbackEvaluator` tanpa error.)*
+File tanggung jawab Atnan (komentar `INSTRUKSI ATNAN`):
+- `app/DTOs/*`, `app/Services/*`, `app/Http/*`, `bootstrap/app.php`, `routes/api.php`, `routes/actions.php`, `tests/*`
 
 ---
 
@@ -60,13 +102,17 @@ JEV_TIMEOUT_MS=3000
 | `main` | Bersama (Protected) | Rilis stabil & siap submit Techcomfest |
 | `develop` | Integrasi | Target merge fitur sebelum ke `main` |
 | `feat/database-schema` | **Faqih** | `database/migrations/*`, `database/factories/*`, `database/seeders/*`, `app/Enums/*`, `app/Models/*` |
-| `feat/backend-engine` | **Atnan** | `app/Services/*`, `app/Http/*`, `routes/api.php`, `tests/Unit/*`, `tests/Feature/*` |
+| `feat/backend-engine` | **Atnan** | `app/DTOs/*`, `app/Services/*`, `app/Http/*`, `bootstrap/app.php`, `routes/api.php`, `routes/actions.php`, `tests/*` |
 | `feat/frontend-ui` | **Wibi** | `resources/views/*`, `resources/css/*`, `resources/js/*`, `app/Livewire/*`, `routes/web.php` |
 
-### Urutan Kerja & Merge Anti-Konflik
-1. **Jangan mengubah `composer.json`, `package.json`, `.env.example`, `config/*`, atau `bootstrap/app.php` di branch fitur** tanpa diskusi di `develop` (semua dependensi dasar sudah dikunci di `main` & `develop`).
-2. **Urutan merge ke `develop`:**
-   1. **Faqih (`feat/database-schema`)** merge duluan ke `develop`.
-   2. **Atnan (`feat/backend-engine`)** `git pull origin develop` (atau `git merge origin/develop`), lanjutkan service/controller/tests, lalu merge ke `develop`.
-   3. **Wibi (`feat/frontend-ui`)** `git pull origin develop` (mendapat Models & Services yang sudah stabil), selesaikan UI & Livewire, lalu merge ke `develop`.
-3. Selalu jalankan `php artisan test` dan `npm run build` sebelum merge ke `develop` dan `main`.
+### Aturan Anti-Konflik Wajib
+1. **Jangan mengedit file milik branch lain** dan **jangan ubah `composer.json`, `package.json`, `.env.example`, atau `config/*` di branch fitur** tanpa koordinasi dulu di `develop`.
+2. **Urutan merge yang disarankan ke `develop`:**
+   1. **Faqih (`feat/database-schema`)** selesai & merge ke `develop` dulu.
+   2. **Atnan (`feat/backend-engine`)** jalankan `git fetch origin && git merge origin/develop`, implementasi engine/tests, lalu merge ke `develop`.
+   3. **Wibi (`feat/frontend-ui`)** jalankan `git fetch origin && git merge origin/develop` (sehingga semua Model & Service sudah tersedia), selesaikan UI/Livewire, lalu merge ke `develop`.
+3. Sebelum push/merge, wajib verifikasi:
+   ```bash
+   php artisan test
+   npm run build
+   ```
