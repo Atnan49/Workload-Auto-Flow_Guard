@@ -1,15 +1,65 @@
 <?php
 
-/*
- * INSTRUKSI FAQIH (Branch: feat/database-schema)
- * ---------------------------------------------------------------------------
- * Buat Eloquent Model: App\Models\Member
- * - Gunakan #[Fillable([...])] untuk semua kolom members.
- * - Casts: department => Department::class, circuit_state => CircuitState::class,
- *          skills => array, is_standby => boolean, active_load_pct => integer,
- *          deep_focus_until => datetime, cooldown_until => datetime,
- *          circuit_tripped_until => datetime.
- * - Relasi: workspace(): BelongsTo(Workspace), user(): BelongsTo(User),
- *           assignedTickets(): HasMany(Ticket, 'assigned_member_id'),
- *           protectedLogs(): HasMany(DecisionLog, 'protected_member_id').
- */
+namespace App\Models;
+
+use App\Enums\CircuitState;
+use App\Enums\Department;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'workspace_id',
+    'user_id',
+    'name',
+    'role_title',
+    'department',
+    'skills',
+    'is_standby',
+    'shift_start',
+    'shift_end',
+    'active_load_pct',
+    'circuit_state',
+    'deep_focus_until',
+    'cooldown_until',
+    'circuit_tripped_until',
+    'late_night_count_48h',
+    'protected_count',
+])]
+class Member extends Model
+{
+    protected function casts(): array
+    {
+        return [
+            'department' => Department::class,
+            'circuit_state' => CircuitState::class,
+            'skills' => 'array',
+            'is_standby' => 'boolean',
+            'active_load_pct' => 'integer',
+            'deep_focus_until' => 'datetime',
+            'cooldown_until' => 'datetime',
+            'circuit_tripped_until' => 'datetime',
+        ];
+    }
+
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function assignedTickets(): HasMany
+    {
+        return $this->hasMany(Ticket::class, 'assigned_member_id');
+    }
+
+    public function protectedLogs(): HasMany
+    {
+        return $this->hasMany(DecisionLog::class, 'protected_member_id');
+    }
+}

@@ -1,13 +1,12 @@
 <?php
 
-/*
- * INSTRUKSI FAQIH (Branch: feat/database-schema)
- * ---------------------------------------------------------------------------
- * Buat PHP 8.4 backed string enum: App\Enums\Department
- * Nilai divisi lintas IT & Non-IT perusahaan layanan online:
- * - IT         = 'IT'
- * - CS         = 'CS'
- * - OPERATIONS = 'Operations'
- * - FINANCE    = 'Finance'
- * - CREATIVE   = 'Creative'
- */
+namespace App\Enums;
+
+enum Department: string
+{
+    case IT = 'IT';
+    case CS = 'CS';
+    case OPERATIONS = 'Operations';
+    case FINANCE = 'Finance';
+    case CREATIVE = 'Creative';
+}

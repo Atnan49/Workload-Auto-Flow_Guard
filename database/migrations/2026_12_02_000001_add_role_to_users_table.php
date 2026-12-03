@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -8,20 +9,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        /*
-         * INSTRUKSI FAQIH (Branch: feat/database-schema)
-         * -------------------------------------------------------------------
-         * Tambahkan kolom `role` ke tabel `users`:
-         * - $table->string('role', 16)->default('member')->after('password');
-         * Nilai: 'lead' | 'cs' | 'member' (DB-agnostic, hindari DB ENUM).
-         */
+        Schema::table('users', function (Blueprint $table) {
+            $table->string('role', 16)
+                ->default('member')
+                ->after('password');
+        });
     }
 
     public function down(): void
     {
-        /*
-         * INSTRUKSI FAQIH:
-         * - Drop kolom `role` dari tabel `users`.
-         */
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropColumn('role');
+        });
     }
 };

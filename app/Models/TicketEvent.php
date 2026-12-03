@@ -1,11 +1,33 @@
 <?php
 
-/*
- * INSTRUKSI FAQIH (Branch: feat/database-schema)
- * ---------------------------------------------------------------------------
- * Buat Eloquent Model: App\Models\TicketEvent
- * - Set public $timestamps = false; (tabel hanya punya created_at).
- * - Gunakan #[Fillable([...])] untuk ticket_id, actor_type, actor_name, event_type, metadata, created_at.
- * - Casts: metadata => array, created_at => datetime.
- * - Relasi: ticket(): BelongsTo(Ticket).
- */
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable([
+    'ticket_id',
+    'actor_type',
+    'actor_name',
+    'event_type',
+    'metadata',
+    'created_at',
+])]
+class TicketEvent extends Model
+{
+    public $timestamps = false;
+
+    protected function casts(): array
+    {
+        return [
+            'metadata' => 'array',
+            'created_at' => 'datetime',
+        ];
+    }
+
+    public function ticket(): BelongsTo
+    {
+        return $this->belongsTo(Ticket::class);
+    }
+}

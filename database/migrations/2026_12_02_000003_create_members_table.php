@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -8,38 +9,37 @@ return new class extends Migration
 {
     public function up(): void
     {
-        /*
-         * INSTRUKSI FAQIH (Branch: feat/database-schema)
-         * -------------------------------------------------------------------
-         * Buat tabel `members` (karyawan lintas IT, CS, Operations, Finance, Creative):
-         * - id()
-         * - foreignId('workspace_id')->constrained()->cascadeOnDelete()
-         * - foreignId('user_id')->nullable()->constrained()->nullOnDelete()
-         * - string('name', 100)
-         * - string('role_title', 80)
-         * - string('department', 24)             // IT | CS | Operations | Finance | Creative
-         * - json('skills')                       // array tag skill huruf kecil
-         * - boolean('is_standby')->default(false)
-         * - string('shift_start', 5)->nullable()
-         * - string('shift_end', 5)->nullable()
-         * - unsignedTinyInteger('active_load_pct')->default(0)
-         * - string('circuit_state', 16)->default('CLOSED')  // CLOSED | HALF-OPEN | OPEN
-         * - timestamp('deep_focus_until')->nullable()
-         * - timestamp('cooldown_until')->nullable()
-         * - timestamp('circuit_tripped_until')->nullable()
-         * - unsignedTinyInteger('late_night_count_48h')->default(0)
-         * - unsignedInteger('protected_count')->default(0)
-         * - timestamps()
-         * - index(['workspace_id', 'circuit_state'])
-         * - index(['workspace_id', 'department'])
-         */
+        Schema::create('members', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('workspace_id')
+                ->constrained()
+                ->cascadeOnDelete();
+            $table->foreignId('user_id')
+                ->nullable()
+                ->constrained()
+                ->nullOnDelete();
+            $table->string('name', 100);
+            $table->string('role_title', 80);
+            $table->string('department', 24);
+            $table->json('skills');
+            $table->boolean('is_standby')->default(false);
+            $table->string('shift_start', 5)->nullable();
+            $table->string('shift_end', 5)->nullable();
+            $table->unsignedTinyInteger('active_load_pct')->default(0);
+            $table->string('circuit_state', 16)->default('CLOSED');
+            $table->timestamp('deep_focus_until')->nullable();
+            $table->timestamp('cooldown_until')->nullable();
+            $table->timestamp('circuit_tripped_until')->nullable();
+            $table->unsignedTinyInteger('late_night_count_48h')->default(0);
+            $table->unsignedInteger('protected_count')->default(0);
+            $table->timestamps();
+            $table->index(['workspace_id', 'circuit_state']);
+            $table->index(['workspace_id', 'department']);
+        });
     }
 
     public function down(): void
     {
-        /*
-         * INSTRUKSI FAQIH:
-         * - Schema::dropIfExists('members');
-         */
+        Schema::dropIfExists('members');
     }
 };
