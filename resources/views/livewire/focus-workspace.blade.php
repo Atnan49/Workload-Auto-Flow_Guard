@@ -1,10 +1,345 @@
 {{--
 INSTRUKSI WIBI (Branch: feat/frontend-ui)
 ---------------------------------------------------------------------------
-Tampilan halaman `/workspace` (FocusWorkspace, pakai wire:poll.2s):
-- Member Switcher 1-klik saat mode demo aktif.
-- Daftar Tugas Aktif dengan tombol "Mulai Kerjakan" (Deep Focus), "Minta Bantuan",
-  dan "Tandai Selesai" (plus input resolution_note).
-- Panel Next-Break Queue (queued_break) + tombol "Akhiri Fokus & Ambil Antrean Jeda".
-- Panel Protection Shield Log (bukti gangguan malam & overload yang ditahan/dialihkan).
+Tampilan halaman `/workspace` (FocusWorkspace, wire:poll.2s) sesuai
+05 - Employee Focus Workspace di UIUXWAFGUARD.figcraft.
 --}}
+<div class="space-y-5 py-1" wire:poll.2s>
+    @if($flashMessage)
+        <div class="rounded-xl px-4 py-3 text-[13px] font-semibold flex items-center justify-between gap-3" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
+            <span>{{ $flashMessage }}</span>
+            <button type="button" wire:click="$set('flashMessage', null)" class="text-xs underline cursor-pointer">Tutup</button>
+        </div>
+    @endif
+
+    @if($activeMember)
+        @php
+            $primaryTicket = $activeQueue->first();
+            $otherTickets = $activeQueue->slice(1);
+            $loadPoint = number_format(($activeMember->active_load_pct / 100) * 5, 1);
+            $isDeepFocus = $activeMember->deep_focus_until && $activeMember->deep_focus_until->isFuture();
+            $isCooldown = $activeMember->cooldown_until && $activeMember->cooldown_until->isFuture();
+        @endphp
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+            {{-- Left Focus Column --}}
+            <div class="space-y-5 lg:col-span-7">
+                {{-- Header + Member Switcher --}}
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h1 class="text-[22px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
+                            Workspace Fokus Pribadi
+                        </h1>
+                        <p class="mt-0.5 text-[13px]" style="color: var(--wg-text-secondary);">
+                            {{ $activeMember->name }} ({{ $activeMember->role_title }} / {{ $activeMember->department?->value }}) | Satu tugas aktif untuk jaga kualitas fokus
+                        </p>
+                    </div>
+
+                    @if($canSwitchMember && $allMembers->count() > 1)
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            @foreach($allMembers as $m)
+                                <button
+                                    type="button"
+                                    wire:click="selectMember({{ $m->id }})"
+                                    class="rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                                    style="background-color: {{ $m->id === $activeMember->id ? '#0066CC' : 'var(--wg-surface)' }}; color: {{ $m->id === $activeMember->id ? '#FFFFFF' : 'var(--wg-text-primary)' }}; border: 1px solid var(--wg-border);"
+                                >
+                                    {{ $m->name }}
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                {{-- Personal Capacity Strip --}}
+                <div class="wg-panel p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex items-center gap-4 min-w-0">
+                        <x-load-ring :percent="$activeMember->active_load_pct" :amber="$workspace->amber_threshold" :red="$workspace->red_threshold" :size="56" />
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                                    Kapasitas Harian: {{ $loadPoint }} / 5.0 Poin
+                                </span>
+                                <x-circuit-badge :state="$activeMember->circuit_state" />
+                            </div>
+                            <p class="text-[13px]" style="color: var(--wg-text-secondary);">
+                                @if($isDeepFocus)
+                                    Deep Focus aktif hingga {{ $activeMember->deep_focus_until->format('H:i') }} WIB | Tugas rutin ditahan ke jeda
+                                @elseif($isCooldown)
+                                    Fase Cooldown pemulihan aktif hingga {{ $activeMember->cooldown_until->format('H:i') }} WIB
+                                @else
+                                    Pelindung kapasitas aktif | Tugas rutin otomatis disaring Jev
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        wire:click="$toggle('guardActive')"
+                        class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                        style="background-color: {{ $guardActive ? 'var(--wg-closed)' : 'var(--wg-subtle)' }};"
+                        title="Toggle Lindung Fokus"
+                    >
+                        <span
+                            class="inline-block h-5 w-5 rounded-full bg-white transition-transform"
+                            style="transform: translateX({{ $guardActive ? '24px' : '4px' }});"
+                        ></span>
+                    </button>
+                </div>
+
+                {{-- Single Active Focus Card --}}
+                @if($primaryTicket)
+                    <div class="wg-panel p-6 space-y-5">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono text-xs font-semibold" style="color: var(--wg-text-primary);">
+                                    {{ $primaryTicket->tracking_code }}
+                                </span>
+                                <x-status-pill :status="$primaryTicket->ticket_type" />
+                                <x-status-pill :status="$primaryTicket->status" />
+                            </div>
+                            <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-text-secondary);">
+                                Diterima {{ $primaryTicket->created_at?->format('H:i') }} WIB | Bobot {{ $primaryTicket->cognitive_weight }}/5
+                            </span>
+                        </div>
+
+                        <div class="space-y-3">
+                            <h2 class="text-[20px] sm:text-[22px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
+                                {{ $primaryTicket->title }}
+                            </h2>
+                            <div class="wg-inset p-4 text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                                {{ $primaryTicket->description }}
+                            </div>
+                        </div>
+
+                        {{-- Checkpoints --}}
+                        <div class="space-y-2">
+                            <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
+                                Langkah Fokus Saat Ini
+                            </div>
+                            <div class="wg-inset p-3 flex items-center justify-between text-[13px]">
+                                <span style="color: var(--wg-text-primary);">1. Evaluasi Jev &amp; penugasan ke {{ $activeMember->name }}</span>
+                                <span class="text-[11px] font-semibold" style="color: var(--wg-closed);">Selesai</span>
+                            </div>
+                            <div
+                                class="rounded-xl p-3 flex items-center justify-between text-[13px]"
+                                style="background-color: {{ $primaryTicket->status === \App\Enums\TicketStatus::IN_PROGRESS ? 'var(--wg-brand-soft)' : 'var(--wg-canvas)' }}; border: 1px solid var(--wg-border);"
+                            >
+                                <span class="font-semibold" style="color: var(--wg-text-primary);">
+                                    2. Eksekusi fokus terisolasi tanpa gangguan non-kritis
+                                </span>
+                                <span class="text-[11px] font-semibold" style="color: var(--wg-brand-soft-text);">
+                                    {{ $primaryTicket->status === \App\Enums\TicketStatus::IN_PROGRESS ? 'Sedang Dikerjakan' : 'Siap Dimulai' }}
+                                </span>
+                            </div>
+                            <div class="wg-inset p-3 flex items-center justify-between text-[13px]">
+                                <span style="color: var(--wg-text-secondary);">3. Catat hasil &amp; konfirmasi penyelesaian untuk pelapor</span>
+                                <span class="text-[11px]" style="color: var(--wg-text-secondary);">Menunggu</span>
+                            </div>
+                        </div>
+
+                        {{-- Resolution Note --}}
+                        <div>
+                            <label class="block text-[11px] font-semibold mb-1" style="color: var(--wg-text-secondary);">
+                                Catatan Penyelesaian (Saat Menandai Selesai)
+                            </label>
+                            <input
+                                type="text"
+                                wire:model="resolutionNote"
+                                placeholder="Ringkasan perbaikan atau langkah yang telah dilakukan..."
+                                class="wg-input"
+                            >
+                        </div>
+
+                        {{-- Action Bar --}}
+                        <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if($primaryTicket->status === \App\Enums\TicketStatus::ASSIGNED)
+                                    <button type="button" wire:click="startFocus({{ $primaryTicket->id }})" class="wg-btn-primary">
+                                        Mulai Fokus (45m)
+                                    </button>
+                                @endif
+                                <button type="button" wire:click="requestHelp({{ $primaryTicket->id }})" class="wg-btn-secondary">
+                                    Minta Bantuan Rekan
+                                </button>
+                            </div>
+                            <button type="button" wire:click="completeTicket({{ $primaryTicket->id }})" class="wg-btn-primary">
+                                Tandai Selesai &amp; Turunkan Beban
+                            </button>
+                        </div>
+                    </div>
+                @else
+                    <div class="wg-panel p-8 text-center space-y-2">
+                        <div class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Tidak Ada Tugas Aktif Saat Ini
+                        </div>
+                        <p class="text-[13px]" style="color: var(--wg-text-secondary);">
+                            Kapasitas Anda dalam kondisi sehat. Anda bisa beristirahat atau mengecek antrean Next-Break di bawah.
+                        </p>
+                    </div>
+                @endif
+
+                {{-- Other Assigned Tasks --}}
+                @if($otherTickets->isNotEmpty())
+                    <div class="wg-panel p-5 space-y-3">
+                        <h3 class="text-sm font-semibold" style="color: var(--wg-text-primary);">
+                            Antrean Tugas Berikutnya ({{ $otherTickets->count() }})
+                        </h3>
+                        <div class="space-y-2">
+                            @foreach($otherTickets as $item)
+                                <div class="wg-inset p-3 flex items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <div class="text-[13px] font-semibold truncate" style="color: var(--wg-text-primary);">
+                                            {{ $item->tracking_code }} | {{ $item->title }}
+                                        </div>
+                                        <div class="text-[11px]" style="color: var(--wg-text-secondary);">
+                                            Bobot {{ $item->cognitive_weight }}/5
+                                        </div>
+                                    </div>
+                                    <button type="button" wire:click="startFocus({{ $item->id }})" class="wg-btn-secondary !py-1.5 !px-3 !text-xs shrink-0">
+                                        Mulai Fokus
+                                    </button>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                {{-- Next-Break Queue --}}
+                <div class="wg-panel p-5 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-semibold" style="color: var(--wg-text-primary);">
+                                Antrean Jeda (Next-Break Queue)
+                            </h3>
+                            <p class="text-[11px]" style="color: var(--wg-text-secondary);">
+                                Revisi ringan yang ditahan sementara selama sesi Deep Focus berlangsung
+                            </p>
+                        </div>
+                        @if($breakQueue->isNotEmpty() || $isDeepFocus)
+                            <button type="button" wire:click="endFocusAndReleaseBreakQueue" class="wg-btn-secondary !py-1.5 !px-3 !text-xs">
+                                Akhiri Fokus &amp; Ambil Antrean Jeda
+                            </button>
+                        @endif
+                    </div>
+
+                    @forelse($breakQueue as $bq)
+                        <div class="wg-inset p-3 flex items-center justify-between gap-3">
+                            <div>
+                                <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
+                                    {{ $bq->tracking_code }} | {{ $bq->title }}
+                                </div>
+                                <div class="text-[11px]" style="color: var(--wg-text-secondary);">
+                                    Revisi ringan menunggu jeda fokus selesai
+                                </div>
+                            </div>
+                            <x-status-pill :status="$bq->status" />
+                        </div>
+                    @empty
+                        <div class="wg-inset p-3 text-[12px]" style="color: var(--wg-text-secondary);">
+                            Belum ada revisi di Next-Break Queue.
+                        </div>
+                    @endforelse
+                </div>
+            </div>
+
+            {{-- Right Recovery Column --}}
+            <div class="space-y-5 lg:col-span-5">
+                {{-- Dilindungi Jev Hari Ini --}}
+                <div class="wg-panel p-6 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Dilindungi Jev Hari Ini
+                        </h2>
+                        <span class="rounded px-2.5 py-1 text-[11px] font-semibold" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
+                            Shield Aktif
+                        </span>
+                    </div>
+
+                    <div>
+                        <div class="text-3xl font-semibold tracking-tight" style="color: var(--wg-closed);">
+                            {{ $activeMember->protected_count }} Interupsi
+                        </div>
+                        <p class="mt-1 text-[13px]" style="color: var(--wg-text-secondary);">
+                            Laporan rutin &amp; beban berlebih ditahan agar tidak memecah alur kerja Anda
+                        </p>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        @forelse($protectionLogs as $pLog)
+                            <div class="wg-inset p-3 space-y-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-text-primary);">
+                                        {{ $pLog->ticket?->tracking_code ?? 'WAF' }}
+                                    </span>
+                                    <x-status-pill :status="$pLog->action" />
+                                </div>
+                                <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
+                                    {{ $pLog->ticket?->title ?? 'Tugas ditahan' }}
+                                </div>
+                                <div class="text-[11px]" style="color: var(--wg-text-secondary);">
+                                    {{ $pLog->reason_summary }}
+                                </div>
+                            </div>
+                        @empty
+                            <div class="wg-inset p-3 text-[12px]" style="color: var(--wg-text-secondary);">
+                                Belum ada log proteksi terbaru untuk anggota ini.
+                            </div>
+                        @endforelse
+                    </div>
+
+                    <div class="text-[11px] font-semibold" style="color: var(--wg-closed);">
+                        Estimasi waktu fokus terselamatkan: {{ max(15, $activeMember->protected_count * 15) }} menit
+                    </div>
+                </div>
+
+                {{-- Proyeksi Cooldown & Pemulihan --}}
+                <div class="wg-panel p-6 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Proyeksi Cooldown &amp; Pemulihan
+                        </h2>
+                        <span class="rounded px-2.5 py-1 text-[11px] font-semibold" style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);">
+                            SDG 3 Wellbeing
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-4">
+                        <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4" style="border-color: {{ $isCooldown ? 'var(--wg-amber)' : 'var(--wg-closed)' }};">
+                            <span class="text-xs font-semibold" style="color: var(--wg-text-primary);">
+                                {{ $workspace->cooldown_minutes }}m
+                            </span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-semibold" style="color: var(--wg-text-primary);">
+                                {{ $isCooldown ? 'Cooldown Pemulihan Sedang Berjalan' : "Fase Cooldown Pemulihan ({$workspace->cooldown_minutes} Mnt)" }}
+                            </div>
+                            <p class="mt-0.5 text-[12px]" style="color: var(--wg-text-secondary);">
+                                @if($isCooldown)
+                                    Pemulihan aktif hingga {{ $activeMember->cooldown_until->format('H:i') }} WIB untuk menjaga ketahanan kognitif.
+                                @else
+                                    Setelah tugas berat (bobot &gt;= 4) atau jam malam selesai, sistem melindungi Anda selama {{ $workspace->cooldown_minutes }} menit.
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl p-3.5 text-[13px] font-semibold" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
+                        Cooldown pasca-insiden mencegah tugas berat datang beruntun.
+                    </div>
+                </div>
+            </div>
+        </div>
+    @else
+        <div class="wg-panel p-8 text-center space-y-3">
+            <h2 class="text-lg font-semibold" style="color: var(--wg-text-primary);">
+                Akun Belum Ditautkan ke Profil Anggota
+            </h2>
+            <p class="text-[13px]" style="color: var(--wg-text-secondary);">
+                Hubungkan akun Anda ke data anggota di Pengaturan Tim agar Focus Workspace aktif.
+            </p>
+            <a href="{{ route('settings') }}" wire:navigate class="wg-btn-primary">Buka Pengaturan Tim</a>
+        </div>
+    @endif
+</div>
