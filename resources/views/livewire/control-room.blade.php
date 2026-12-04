@@ -17,15 +17,11 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
-            @if($workspace->is_demo)
-                @if(\Illuminate\Support\Facades\Route::has('demo.reset'))
-                    <form method="POST" action="{{ route('demo.reset') }}">
-                        @csrf
-                        <button type="submit" class="wg-btn-secondary">Reset Demo</button>
-                    </form>
-                @else
-                    <button type="button" wire:click="resetDemoState" class="wg-btn-secondary">Reset Demo</button>
-                @endif
+            @if($workspace->is_demo && \Illuminate\Support\Facades\Route::has('demo.reset'))
+                <form method="POST" action="{{ route('demo.reset') }}">
+                    @csrf
+                    <button type="submit" class="wg-btn-secondary">Reset Demo</button>
+                </form>
             @endif
 
             <button type="button" wire:click="$set('showDigestDrawer', true)" class="wg-btn-secondary">
@@ -45,55 +41,57 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
         </div>
     @endif
 
-    {{-- Chaos Simulator & Simulated Clock Bar --}}
-    <div class="wg-card px-4 py-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[11px] font-semibold uppercase tracking-wide mr-1" style="color: var(--wg-text-secondary);">
-                Simulated Clock:
-            </span>
-            <div class="wg-segmented !p-1">
-                <button
-                    type="button"
-                    wire:click="setSimulatedClock(null)"
-                    class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === null ? 'wg-segmented-item-active' : '' }}"
-                >
-                    Realtime
+    @if($canLeadAction)
+        {{-- Chaos Simulator & Simulated Clock Bar (Khusus Team Lead) --}}
+        <div class="wg-card px-4 py-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wide mr-1" style="color: var(--wg-text-secondary);">
+                    Simulated Clock:
+                </span>
+                <div class="wg-segmented !p-1">
+                    <button
+                        type="button"
+                        wire:click="setSimulatedClock(null)"
+                        class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === null ? 'wg-segmented-item-active' : '' }}"
+                    >
+                        Realtime
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="setSimulatedClock('10:30')"
+                        class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === '10:30' ? 'wg-segmented-item-active' : '' }}"
+                    >
+                        10:30 (Kerja)
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="setSimulatedClock('22:30')"
+                        class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === '22:30' ? 'wg-segmented-item-active' : '' }}"
+                    >
+                        22:30 (Istirahat)
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wide mr-1" style="color: var(--wg-text-secondary);">
+                    Chaos Simulator:
+                </span>
+                <button type="button" wire:click="triggerChaos('night_storm')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
+                    Night Storm
                 </button>
-                <button
-                    type="button"
-                    wire:click="setSimulatedClock('10:30')"
-                    class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === '10:30' ? 'wg-segmented-item-active' : '' }}"
-                >
-                    10:30 (Kerja)
+                <button type="button" wire:click="triggerChaos('daytime_deep_focus')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
+                    Deep Focus
                 </button>
-                <button
-                    type="button"
-                    wire:click="setSimulatedClock('22:30')"
-                    class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === '22:30' ? 'wg-segmented-item-active' : '' }}"
-                >
-                    22:30 (Istirahat)
+                <button type="button" wire:click="triggerChaos('overloaded_revision')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
+                    Overload Revisi
+                </button>
+                <button type="button" wire:click="triggerChaos('cross_division_vip')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
+                    VIP Lintas Divisi
                 </button>
             </div>
         </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[11px] font-semibold uppercase tracking-wide mr-1" style="color: var(--wg-text-secondary);">
-                Chaos Simulator:
-            </span>
-            <button type="button" wire:click="triggerChaos('night_storm')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                Night Storm
-            </button>
-            <button type="button" wire:click="triggerChaos('daytime_deep_focus')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                Deep Focus
-            </button>
-            <button type="button" wire:click="triggerChaos('overloaded_revision')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                Overload Revisi
-            </button>
-            <button type="button" wire:click="triggerChaos('cross_division_vip')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                VIP Lintas Divisi
-            </button>
-        </div>
-    </div>
+    @endif
 
     {{-- Apple Health 4-Card Summary Strip --}}
     <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -330,8 +328,7 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
                 <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
                     Alur Keputusan Jev AI
                 </h2>
-                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold" style="color: var(--wg-closed);">
-                    <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--wg-closed);"></span>
+                <span class="text-[11px] font-semibold" style="color: var(--wg-closed);">
                     Live Gatekeeper
                 </span>
             </div>

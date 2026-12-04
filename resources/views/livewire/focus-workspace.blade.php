@@ -36,17 +36,19 @@ Tampilan halaman `/workspace` (FocusWorkspace, wire:poll.2s) sesuai
                     </div>
 
                     @if($canSwitchMember && $allMembers->count() > 1)
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            @foreach($allMembers as $m)
-                                <button
-                                    type="button"
-                                    wire:click="selectMember({{ $m->id }})"
-                                    class="rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
-                                    style="background-color: {{ $m->id === $activeMember->id ? '#0066CC' : 'var(--wg-surface)' }}; color: {{ $m->id === $activeMember->id ? '#FFFFFF' : 'var(--wg-text-primary)' }}; border: 1px solid var(--wg-border);"
-                                >
-                                    {{ $m->name }}
-                                </button>
-                            @endforeach
+                        <div class="shrink-0">
+                            <select
+                                aria-label="Pilih Anggota Workspace"
+                                wire:change="selectMember($event.target.value)"
+                                class="rounded-xl px-3.5 py-2 text-[13px] font-semibold cursor-pointer focus:outline-none"
+                                style="background-color: var(--wg-surface); color: var(--wg-text-primary); border: 1px solid var(--wg-border);"
+                            >
+                                @foreach($allMembers as $m)
+                                    <option value="{{ $m->id }}" @selected($m->id === $activeMember->id)>
+                                        Lihat {{ $m->name }} ({{ $m->is_standby ? 'Standby' : $m->department?->value }})
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                     @endif
                 </div>

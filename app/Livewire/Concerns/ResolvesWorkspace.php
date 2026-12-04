@@ -9,7 +9,6 @@ use App\Models\Member;
 use App\Models\Workspace;
 use App\Services\WorkspaceContext;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 
 trait ResolvesWorkspace
 {
@@ -21,14 +20,20 @@ trait ResolvesWorkspace
 
         $user = Auth::user();
 
-        if (session()->has('active_workspace_id')) {
-            $fromSession = Workspace::find(session('active_workspace_id'));
-            if ($fromSession) {
-                return $fromSession;
-            }
-        }
-
         if ($user) {
+            if (session()->has('active_workspace_id')) {
+                $ownedOrMember = Workspace::where('id', session('active_workspace_id'))
+                    ->where(function ($q) use ($user): void {
+                        $q->where('owner_user_id', $user->id)
+                            ->orWhereHas('members', fn ($mq) => $mq->where('user_id', $user->id));
+                    })
+                    ->first();
+
+                if ($ownedOrMember) {
+                    return $ownedOrMember;
+                }
+            }
+
             $owned = Workspace::where('owner_user_id', $user->id)->first();
             if ($owned) {
                 session(['active_workspace_id' => $owned->id]);
@@ -44,29 +49,39 @@ trait ResolvesWorkspace
             }
         }
 
-        $fallback = Workspace::where('slug', 'nusashop')->first()
-            ?? Workspace::where('is_demo', true)->first()
-            ?? Workspace::first();
+        // Only allow unauthenticated session access when explicitly bound to an is_demo workspace (e.g., sandbox/tests).
+        if (session()->has('active_workspace_id')) {
+            $demoSession = Workspace::where('id', session('active_workspace_id'))
+                ->where('is_demo', true)
+                ->first();
 
-        if (! $fallback) {
-            $fallback = Workspace::create([
-                'name' => 'WafGuard Workspace',
-                'slug' => 'wafguard-default',
-                'is_demo' => true,
-                'demo_template' => false,
-                'work_start' => '09:00',
-                'work_end' => '18:00',
-                'timezone' => 'Asia/Jakarta',
-                'amber_threshold' => 65,
-                'red_threshold' => 85,
-                'cooldown_minutes' => 30,
-                'webhook_secret' => Str::random(64),
-            ]);
+            if ($demoSession) {
+                return $demoSession;
+            }
         }
 
-        session(['active_workspace_id' => $fallback->id]);
+        abort(401, 'Silakan masuk terlebih dahulu untuk mengakses workspace.');
+    }
 
-        return $fallback;
+    protected function requireAuthorizedWorkspace(UserRole ...$roles): ?Workspace
+    {
+        $user = Auth::user();
+        $hasDemoSession = session()->has('active_workspace_id')
+            && Workspace::where('id', session('active_workspace_id'))->where('is_demo', true)->exists();
+
+        if (! $user && ! $hasDemoSession) {
+            $this->redirectRoute('login', navigate: true);
+
+            return null;
+        }
+
+        $workspace = $this->resolveActiveWorkspace();
+
+        if (! $this->canPerformAction($workspace, ...$roles)) {
+            abort(403, 'Anda tidak memiliki izin untuk mengakses halaman ini.');
+        }
+
+        return $workspace;
     }
 
     protected function canPerformAction(Workspace $workspace, UserRole ...$roles): bool
@@ -75,11 +90,12 @@ trait ResolvesWorkspace
             return app(WorkspaceContext::class)->canPerform(...$roles);
         }
 
-        if ($workspace->is_demo) {
+        $user = Auth::user();
+
+        if ($workspace->is_demo && ! $user) {
             return true;
         }
 
-        $user = Auth::user();
         if (! $user) {
             return false;
         }

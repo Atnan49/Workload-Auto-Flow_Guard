@@ -25,6 +25,11 @@ use App\Services\TelemetryCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Bridge trait connecting Livewire UI actions to app/Services/*.
+ *
+ * shortcut: temporary local fallback for Atnan stub services, remove fallback branches once feat/backend-engine merges.
+ */
 trait HandlesWafGuardEngine
 {
     protected function effectiveNowFor(Workspace $workspace): CarbonImmutable
@@ -33,8 +38,7 @@ trait HandlesWafGuardEngine
             return app(TelemetryCalculator::class)->effectiveNow($workspace);
         }
 
-        $tz = $workspace->timezone ?: 'Asia/Jakarta';
-        $now = CarbonImmutable::now($tz);
+        $now = CarbonImmutable::now($workspace->timezone ?: 'Asia/Jakarta');
 
         if ($workspace->simulated_clock && preg_match('/^(\d{2}):(\d{2})$/', $workspace->simulated_clock, $m)) {
             return $now->setTime((int) $m[1], (int) $m[2], 0);
@@ -45,11 +49,9 @@ trait HandlesWafGuardEngine
 
     protected function isWithinWorkHoursFor(Workspace $workspace, CarbonImmutable $at): bool
     {
-        $start = $workspace->work_start ?: '09:00';
-        $end = $workspace->work_end ?: '18:00';
-        $currentHm = $at->format('H:i');
+        $hm = $at->format('H:i');
 
-        return $currentHm >= $start && $currentHm <= $end;
+        return $hm >= ($workspace->work_start ?: '09:00') && $hm <= ($workspace->work_end ?: '18:00');
     }
 
     protected function recomputeMemberTelemetry(Member $member, Workspace $workspace): Member
@@ -58,31 +60,27 @@ trait HandlesWafGuardEngine
             return app(TelemetryCalculator::class)->recomputeMember($member);
         }
 
-        $now = $this->effectiveNowFor($workspace);
-        $activeTickets = Ticket::where('assigned_member_id', $member->id)
+        $active = Ticket::where('assigned_member_id', $member->id)
             ->whereIn('status', [TicketStatus::ASSIGNED->value, TicketStatus::IN_PROGRESS->value])
             ->get();
 
-        $wipPoints = $activeTickets->sum(fn (Ticket $t) => ((int) $t->cognitive_weight) * 12);
-        $hasInProgress = $activeTickets->contains(fn (Ticket $t) => $t->status === TicketStatus::IN_PROGRESS);
-        $deepFocusActive = $member->deep_focus_until && $member->deep_focus_until->isFuture();
-        $cooldownActive = $member->cooldown_until && $member->cooldown_until->isFuture();
-        $trippedActive = $member->circuit_tripped_until && $member->circuit_tripped_until->isFuture();
-
-        $focusBuffer = ($hasInProgress || $deepFocusActive) ? 15 : 0;
-        $fatiguePenalty = ((int) $member->late_night_count_48h * 10) + ($cooldownActive ? 20 : 0);
-        $load = min(100, $wipPoints + $focusBuffer + $fatiguePenalty);
+        $deepFocus = $member->deep_focus_until?->isFuture() ?? false;
+        $cooldown = $member->cooldown_until?->isFuture() ?? false;
+        $tripped = $member->circuit_tripped_until?->isFuture() ?? false;
+        $load = min(
+            100,
+            $active->sum(fn (Ticket $t) => ((int) $t->cognitive_weight) * 12)
+            + (($active->contains('status', TicketStatus::IN_PROGRESS) || $deepFocus) ? 15 : 0)
+            + (((int) $member->late_night_count_48h * 10) + ($cooldown ? 20 : 0))
+        );
 
         $state = match (true) {
-            $trippedActive || $load >= $workspace->red_threshold || ($cooldownActive && $load >= 50) => CircuitState::OPEN,
-            $load >= $workspace->amber_threshold || $deepFocusActive || $cooldownActive => CircuitState::HALF_OPEN,
+            $tripped || $load >= $workspace->red_threshold || ($cooldown && $load >= 50) => CircuitState::OPEN,
+            $load >= $workspace->amber_threshold || $deepFocus || $cooldown => CircuitState::HALF_OPEN,
             default => CircuitState::CLOSED,
         };
 
-        $member->update([
-            'active_load_pct' => $load,
-            'circuit_state' => $state,
-        ]);
+        $member->update(['active_load_pct' => $load, 'circuit_state' => $state]);
 
         return $member->fresh();
     }
@@ -98,139 +96,68 @@ trait HandlesWafGuardEngine
         $withinHours = $this->isWithinWorkHoursFor($workspace, $now);
 
         return DB::transaction(function () use ($ticket, $workspace, $now, $withinHours): DecisionLog {
-            $members = Member::where('workspace_id', $workspace->id)
-                ->orderBy('active_load_pct')
-                ->get();
-
+            $members = Member::where('workspace_id', $workspace->id)->orderBy('active_load_pct')->get();
             $text = mb_strtolower($ticket->title.' '.$ticket->description);
-            $isCritical = $ticket->ticket_type === TicketType::INCIDENT
-                || str_contains($text, 'down')
-                || str_contains($text, 'gagal')
-                || str_contains($text, 'pembayaran')
-                || str_contains($text, 'kritis')
-                || str_contains($text, 'checkout')
-                || str_contains($text, '500');
-
-            $targetDept = match (true) {
-                str_contains($text, 'laporan') || str_contains($text, 'transaksi') || str_contains($text, 'invoice') || str_contains($text, 'finance') => Department::FINANCE,
-                str_contains($text, 'desain') || str_contains($text, 'ui') || str_contains($text, 'banner') || str_contains($text, 'katalog') => Department::CREATIVE,
-                str_contains($text, 'komplain') || str_contains($text, 'pesanan') || str_contains($text, 'voucher') => Department::CS,
-                str_contains($text, 'operasional') || str_contains($text, 'vip') => Department::OPERATIONS,
+            $isCritical = $ticket->ticket_type === TicketType::INCIDENT || preg_match('/down|gagal|pembayaran|kritis|checkout|500/', $text) === 1;
+            $dept = match (true) {
+                preg_match('/laporan|transaksi|invoice|finance/', $text) === 1 => Department::FINANCE,
+                preg_match('/desain|ui|banner|katalog/', $text) === 1 => Department::CREATIVE,
+                preg_match('/komplain|pesanan|voucher/', $text) === 1 => Department::CS,
+                preg_match('/operasional|vip/', $text) === 1 => Department::OPERATIONS,
                 default => Department::IT,
             };
 
-            $preferred = $members->firstWhere('department', $targetDept) ?? $members->first();
-            $blockerProb = $isCritical ? 0.890 : 0.210;
-            $recoveryProb = $withinHours ? 0.140 : 0.860;
-            $stickyProb = $ticket->parent_ticket_id ? 0.820 : 0.150;
+            $preferred = $members->firstWhere('department', $dept) ?? $members->first();
             $weight = $isCritical ? 4 : ($ticket->ticket_type === TicketType::REVISION ? 2 : 3);
-            $ticket->cognitive_weight = $weight;
+            [$action, $target, $protected, $status, $scheduled, $reason] = [
+                DecisionAction::ALLOW,
+                $preferred,
+                null,
+                TicketStatus::ASSIGNED,
+                null,
+                "Kapasitas {$preferred?->name} ({$preferred?->active_load_pct}%) aman untuk menangani tiket ini.",
+            ];
 
-            $action = DecisionAction::ALLOW;
-            $targetMember = $preferred;
-            $protectedMember = null;
-            $newStatus = TicketStatus::ASSIGNED;
-            $scheduledAt = null;
-            $reason = '';
-
-            if (! $withinHours && $blockerProb < 0.65) {
+            if (! $withinHours && ! $isCritical) {
                 $action = DecisionAction::THROTTLE;
-                $newStatus = TicketStatus::QUEUED_DIGEST;
-                $scheduledAt = $now->addDay()->setTimeFromTimeString($workspace->work_start ?: '09:00');
-                $protectedMember = $preferred;
+                $status = TicketStatus::QUEUED_DIGEST;
+                $scheduled = $now->addDay()->setTimeFromTimeString($workspace->work_start ?: '09:00');
+                $protected = $preferred;
                 $preferred?->increment('protected_count');
-                $reason = "Di luar jam kerja ({$now->format('H:i')} WIB) & non-kritis: ditahan ke Morning Digest {$workspace->work_start} untuk melindungi pemulihan {$preferred?->name}.";
-            } elseif (! $withinHours && $blockerProb >= 0.65) {
-                $standby = $members->where('is_standby', true)
-                    ->where('circuit_state', CircuitState::CLOSED)
-                    ->sortBy('active_load_pct')
-                    ->first();
+                $reason = "Di luar jam kerja ({$now->format('H:i')} WIB): ditahan ke Morning Digest {$workspace->work_start} untuk melindungi {$preferred?->name}.";
+            } elseif (! $withinHours) {
+                $standby = $members->where('is_standby', true)->where('circuit_state', CircuitState::CLOSED)->first();
                 if ($standby) {
                     $action = $standby->id === $preferred?->id ? DecisionAction::ALLOW : DecisionAction::REROUTE;
-                    $targetMember = $standby;
-                    $protectedMember = $standby->id !== $preferred?->id ? $preferred : null;
-                    $protectedMember?->increment('protected_count');
-                    $reason = "Insiden kritis di luar jam kerja diarahkan ke {$standby->name} (Standby CLOSED, beban {$standby->active_load_pct}%).";
+                    $target = $standby;
+                    $protected = $standby->id !== $preferred?->id ? $preferred : null;
+                    $protected?->increment('protected_count');
+                    $reason = "Insiden kritis malam diarahkan ke {$standby->name} (Standby CLOSED).";
                 } else {
-                    $action = DecisionAction::ESCALATE_LEAD;
-                    $newStatus = TicketStatus::ESCALATED_LEAD;
-                    $targetMember = null;
-                    $reason = 'Insiden kritis di luar jam kerja tanpa anggota standby sehat; dieskalasi ke Team Lead.';
+                    [$action, $status, $target, $reason] = [DecisionAction::ESCALATE_LEAD, TicketStatus::ESCALATED_LEAD, null, 'Insiden kritis malam tanpa standby sehat; dieskalasi ke Lead.'];
                 }
             } elseif ($preferred && ($preferred->circuit_state === CircuitState::OPEN || ($preferred->active_load_pct >= $workspace->amber_threshold && $weight >= 3))) {
-                $peer = $members->where('id', '!=', $preferred->id)
-                    ->where('circuit_state', CircuitState::CLOSED)
-                    ->sortBy('active_load_pct')
-                    ->first();
-
+                $peer = $members->where('id', '!=', $preferred->id)->where('circuit_state', CircuitState::CLOSED)->first();
+                $protected = $preferred;
+                $preferred->increment('protected_count');
                 if ($peer) {
-                    $action = DecisionAction::REROUTE;
-                    $targetMember = $peer;
-                    $protectedMember = $preferred;
-                    $preferred->increment('protected_count');
-                    $reason = "{$preferred->name} berada pada beban {$preferred->active_load_pct}% ({$preferred->circuit_state->value}); Jev mengalihkan ke {$peer->name} ({$peer->active_load_pct}%).";
+                    [$action, $target, $reason] = [DecisionAction::REROUTE, $peer, "{$preferred->name} padat ({$preferred->active_load_pct}%); dialihkan ke {$peer->name}."];
                 } else {
-                    $action = DecisionAction::TRIP_CIRCUIT;
-                    $newStatus = $isCritical ? TicketStatus::ESCALATED_LEAD : TicketStatus::PARKED_CIRCUIT;
-                    $targetMember = null;
-                    $protectedMember = $preferred;
                     $preferred->update([
                         'circuit_state' => CircuitState::OPEN,
                         'circuit_tripped_until' => now()->addMinutes($workspace->cooldown_minutes),
                         'cooldown_until' => now()->addMinutes($workspace->cooldown_minutes),
                     ]);
-                    $preferred->increment('protected_count');
-                    $reason = "Sirkuit {$preferred->name} memutus arus (TRIP_CIRCUIT) karena melewati ambang aman tanpa rekan CLOSED.";
+                    [$action, $target, $status, $reason] = [DecisionAction::TRIP_CIRCUIT, null, $isCritical ? TicketStatus::ESCALATED_LEAD : TicketStatus::PARKED_CIRCUIT, "Sirkuit {$preferred->name} memutus arus otomatis."];
                 }
-            } else {
-                $reason = "Kapasitas {$preferred?->name} ({$preferred?->active_load_pct}%) aman untuk menangani tiket ini.";
             }
 
-            $ticket->update([
-                'status' => $newStatus,
-                'assigned_member_id' => $targetMember?->id,
-                'cognitive_weight' => $weight,
-                'scheduled_release_at' => $scheduledAt,
-            ]);
-
-            if ($targetMember && $newStatus === TicketStatus::ASSIGNED) {
-                $this->recomputeMemberTelemetry($targetMember, $workspace);
+            $ticket->update(['status' => $status, 'assigned_member_id' => $target?->id, 'cognitive_weight' => $weight, 'scheduled_release_at' => $scheduled]);
+            if ($target && $status === TicketStatus::ASSIGNED) {
+                $this->recomputeMemberTelemetry($target, $workspace);
             }
 
-            TicketEvent::create([
-                'ticket_id' => $ticket->id,
-                'actor_type' => 'system',
-                'actor_name' => 'Jev Gatekeeper (Fallback)',
-                'event_type' => 'routed_'.$action->value,
-                'metadata' => ['status' => $newStatus->value, 'target_member' => $targetMember?->name],
-                'created_at' => now(),
-            ]);
-
-            return DecisionLog::create([
-                'workspace_id' => $workspace->id,
-                'ticket_id' => $ticket->id,
-                'decision_source' => DecisionSource::FALLBACK,
-                'action' => $action,
-                'target_member_id' => $targetMember?->id,
-                'protected_member_id' => $protectedMember?->id,
-                'critical_blocker_prob' => $blockerProb,
-                'recovery_violation_prob' => $recoveryProb,
-                'cognitive_impact_score' => $weight * 20,
-                'sticky_revision_prob' => $stickyProb,
-                'confidence' => 0.895,
-                'raw_response' => [
-                    'source' => 'deterministic_fallback',
-                    'action' => $action->value,
-                    'department' => $targetDept->value,
-                ],
-                'state_snapshot' => [
-                    'simulated_clock' => $workspace->simulated_clock,
-                    'within_work_hours' => $withinHours,
-                    'target_member' => $targetMember?->name,
-                    'protected_member' => $protectedMember?->name,
-                ],
-                'reason_summary' => $reason,
-            ]);
+            return $this->recordDecisionAndEvent($workspace, $ticket, $action, $target, $protected, $reason, $isCritical ? 0.89 : 0.21, $withinHours ? 0.14 : 0.86, $weight);
         });
     }
 
@@ -241,48 +168,26 @@ trait HandlesWafGuardEngine
         }
 
         return DB::transaction(function () use ($ticket, $targetMember, $lead, $reason): DecisionLog {
-            $workspace = $ticket->workspace;
-            $previousMember = $ticket->assignedMember;
-
-            $ticket->update([
-                'status' => TicketStatus::ASSIGNED,
-                'assigned_member_id' => $targetMember->id,
-                'scheduled_release_at' => null,
-            ]);
-
-            $this->recomputeMemberTelemetry($targetMember, $workspace);
-            if ($previousMember && $previousMember->id !== $targetMember->id) {
-                $this->recomputeMemberTelemetry($previousMember, $workspace);
+            $prev = $ticket->assignedMember;
+            $ticket->update(['status' => TicketStatus::ASSIGNED, 'assigned_member_id' => $targetMember->id, 'scheduled_release_at' => null]);
+            $this->recomputeMemberTelemetry($targetMember, $ticket->workspace);
+            if ($prev && $prev->id !== $targetMember->id) {
+                $this->recomputeMemberTelemetry($prev, $ticket->workspace);
             }
 
-            TicketEvent::create([
-                'ticket_id' => $ticket->id,
-                'actor_type' => 'lead',
-                'actor_name' => $lead?->name ?? 'Team Lead',
-                'event_type' => 'manual_override',
-                'metadata' => ['target' => $targetMember->name, 'reason' => $reason],
-                'created_at' => now(),
-            ]);
-
-            return DecisionLog::create([
-                'workspace_id' => $workspace->id,
-                'ticket_id' => $ticket->id,
-                'decision_source' => DecisionSource::FALLBACK,
-                'action' => DecisionAction::ALLOW,
-                'target_member_id' => $targetMember->id,
-                'protected_member_id' => $previousMember?->id,
-                'critical_blocker_prob' => 0.900,
-                'recovery_violation_prob' => 0.100,
-                'cognitive_impact_score' => ((int) $ticket->cognitive_weight) * 20,
-                'sticky_revision_prob' => 0.100,
-                'confidence' => 1.000,
-                'raw_response' => ['manual_override' => true, 'target' => $targetMember->name],
-                'state_snapshot' => ['override_by' => $lead?->name ?? 'Lead'],
-                'reason_summary' => "Manual Override oleh Team Lead ke {$targetMember->name}: {$reason}",
-                'overridden_by_user_id' => $lead?->id,
-                'override_reason' => $reason,
-                'overridden_at' => now(),
-            ]);
+            return $this->recordDecisionAndEvent(
+                $ticket->workspace,
+                $ticket,
+                DecisionAction::ALLOW,
+                $targetMember,
+                $prev,
+                "Manual Override ke {$targetMember->name}: {$reason}",
+                0.9,
+                0.1,
+                (int) $ticket->cognitive_weight,
+                $lead,
+                $reason
+            );
         });
     }
 
@@ -292,20 +197,15 @@ trait HandlesWafGuardEngine
             return app(DigestReleaseService::class)->releaseDueIfWorkHours($workspace);
         }
 
-        $now = $this->effectiveNowFor($workspace);
-        if (! $this->isWithinWorkHoursFor($workspace, $now)) {
+        if (! $this->isWithinWorkHoursFor($workspace, $this->effectiveNowFor($workspace))) {
             return 0;
         }
 
         $due = Ticket::where('workspace_id', $workspace->id)
             ->whereIn('status', [TicketStatus::QUEUED_DIGEST->value, TicketStatus::PARKED_CIRCUIT->value])
-            ->whereNotNull('scheduled_release_at')
             ->where('scheduled_release_at', '<=', now())
             ->get();
-
-        foreach ($due as $ticket) {
-            $this->routeTicketViaEngine($ticket);
-        }
+        $due->each(fn (Ticket $t) => $this->routeTicketViaEngine($t));
 
         return $due->count();
     }
@@ -316,18 +216,14 @@ trait HandlesWafGuardEngine
             return app(DigestReleaseService::class)->releaseAllNow($workspace, $actor);
         }
 
-        $tickets = Ticket::where('workspace_id', $workspace->id)
-            ->whereIn('status', [TicketStatus::QUEUED_DIGEST->value, TicketStatus::PARKED_CIRCUIT->value])
-            ->get();
-
-        $wasClock = $workspace->simulated_clock;
-        if ($wasClock && ! $this->isWithinWorkHoursFor($workspace, $this->effectiveNowFor($workspace))) {
+        if (! $this->isWithinWorkHoursFor($workspace, $this->effectiveNowFor($workspace))) {
             $workspace->update(['simulated_clock' => $workspace->work_start ?: '09:00']);
         }
 
-        foreach ($tickets as $ticket) {
-            $this->routeTicketViaEngine($ticket);
-        }
+        $tickets = Ticket::where('workspace_id', $workspace->id)
+            ->whereIn('status', [TicketStatus::QUEUED_DIGEST->value, TicketStatus::PARKED_CIRCUIT->value])
+            ->get();
+        $tickets->each(fn (Ticket $t) => $this->routeTicketViaEngine($t));
 
         return $tickets->count();
     }
@@ -340,83 +236,47 @@ trait HandlesWafGuardEngine
             return;
         }
 
-        if ($presetKey === 'night_storm') {
-            $workspace->update(['simulated_clock' => '22:30']);
-            $t1 = Ticket::create([
-                'workspace_id' => $workspace->id,
-                'tracking_code' => Ticket::generateTrackingCode(),
-                'source' => TicketSource::SIMULATOR,
-                'ticket_type' => TicketType::INCIDENT,
-                'title' => 'Gateway payment 504 timeout di production',
-                'description' => 'Pembayaran QRIS dan VA mengalami kegagalan total di jam malam.',
-                'reporter_name' => 'Monitoring Alert',
-                'status' => TicketStatus::INTAKE,
-                'cognitive_weight' => 4,
-            ]);
-            $t2 = Ticket::create([
-                'workspace_id' => $workspace->id,
-                'tracking_code' => Ticket::generateTrackingCode(),
-                'source' => TicketSource::SIMULATOR,
-                'ticket_type' => TicketType::REVISION,
-                'title' => 'Urgent tolong ganti warna banner promo malam ini',
-                'description' => 'Permintaan revisi visual non-kritis dikirim pukul 22:30 WIB.',
-                'reporter_name' => 'Tim Marketing',
-                'status' => TicketStatus::INTAKE,
-                'cognitive_weight' => 1,
-            ]);
-            $this->routeTicketViaEngine($t1);
-            $this->routeTicketViaEngine($t2);
-        } elseif ($presetKey === 'daytime_deep_focus') {
-            $workspace->update(['simulated_clock' => '10:30']);
-            $senior = Member::where('workspace_id', $workspace->id)->where('department', Department::IT)->first();
-            if ($senior) {
-                $senior->update(['deep_focus_until' => now()->addMinutes(45)]);
-                $this->recomputeMemberTelemetry($senior, $workspace);
-            }
-            $t = Ticket::create([
-                'workspace_id' => $workspace->id,
-                'tracking_code' => Ticket::generateTrackingCode(),
-                'source' => TicketSource::SIMULATOR,
-                'ticket_type' => TicketType::BUG,
-                'title' => 'Bug filter harga di halaman promo web',
-                'description' => 'Urutan filter diskon tidak konsisten saat dipilih ulang.',
-                'reporter_name' => 'Tim QA',
-                'status' => TicketStatus::INTAKE,
-                'cognitive_weight' => 3,
-            ]);
-            $this->routeTicketViaEngine($t);
+        $presets = [
+            'night_storm' => ['clock' => '22:30', 'items' => [
+                [TicketSource::SIMULATOR, TicketType::INCIDENT, 'Gateway payment 504 timeout di production', 'Pembayaran QRIS dan VA gagal total di jam malam.', 4],
+                [TicketSource::SIMULATOR, TicketType::REVISION, 'Urgent tolong ganti warna banner promo malam ini', 'Revisi visual non-kritis pukul 22:30 WIB.', 1],
+            ]],
+            'daytime_deep_focus' => ['clock' => '10:30', 'items' => [
+                [TicketSource::SIMULATOR, TicketType::BUG, 'Bug filter harga di halaman promo web', 'Urutan filter diskon tidak konsisten.', 3],
+            ]],
+            'overloaded_revision' => ['clock' => '15:00', 'items' => [
+                [TicketSource::SIMULATOR, TicketType::REVISION, 'Revisi struktur skema laporan keuangan Q4', 'Perubahan besar rekonsiliasi kuartal.', 4],
+            ]],
+            'cross_division_vip' => ['clock' => '14:00', 'items' => [
+                [TicketSource::CS_DESK, TicketType::COMPLAINT, 'Komplain mitra VIP: selisih rekonsiliasi invoice korporat', 'Mitra korporat butuh penyesuaian invoice Finance/Ops.', 3],
+            ]],
+        ];
+
+        $cfg = $presets[$presetKey] ?? null;
+        if (! $cfg) {
+            return;
+        }
+
+        $workspace->update(['simulated_clock' => $cfg['clock']]);
+        if ($presetKey === 'daytime_deep_focus') {
+            Member::where('workspace_id', $workspace->id)->where('department', Department::IT)->first()?->update(['deep_focus_until' => now()->addMinutes(45)]);
         } elseif ($presetKey === 'overloaded_revision') {
-            $workspace->update(['simulated_clock' => '15:00']);
-            $member = Member::where('workspace_id', $workspace->id)->orderByDesc('active_load_pct')->first();
-            if ($member) {
-                $member->update(['active_load_pct' => 92, 'circuit_state' => CircuitState::OPEN]);
-            }
-            $t = Ticket::create([
+            Member::where('workspace_id', $workspace->id)->orderByDesc('active_load_pct')->first()?->update(['active_load_pct' => 92, 'circuit_state' => CircuitState::OPEN]);
+        }
+
+        foreach ($cfg['items'] as [$source, $type, $title, $desc, $weight]) {
+            $ticket = Ticket::create([
                 'workspace_id' => $workspace->id,
                 'tracking_code' => Ticket::generateTrackingCode(),
-                'source' => TicketSource::SIMULATOR,
-                'ticket_type' => TicketType::REVISION,
-                'title' => 'Revisi struktur skema laporan keuangan Q4',
-                'description' => 'Perubahan besar pada rekonsiliasi data akhir kuartal.',
-                'reporter_name' => 'Manajemen Operasional',
+                'source' => $source,
+                'ticket_type' => $type,
+                'title' => $title,
+                'description' => $desc,
+                'reporter_name' => 'Chaos Simulator',
                 'status' => TicketStatus::INTAKE,
-                'cognitive_weight' => 4,
+                'cognitive_weight' => $weight,
             ]);
-            $this->routeTicketViaEngine($t);
-        } elseif ($presetKey === 'cross_division_vip') {
-            $workspace->update(['simulated_clock' => '14:00']);
-            $t = Ticket::create([
-                'workspace_id' => $workspace->id,
-                'tracking_code' => Ticket::generateTrackingCode(),
-                'source' => TicketSource::CS_DESK,
-                'ticket_type' => TicketType::COMPLAINT,
-                'title' => 'Komplain mitra VIP: selisih rekonsiliasi invoice korporat',
-                'description' => 'Mitra korporat membutuhkan penyesuaian invoice dari tim Finance/Ops.',
-                'reporter_name' => 'Mitra Korporat VIP',
-                'status' => TicketStatus::INTAKE,
-                'cognitive_weight' => 3,
-            ]);
-            $this->routeTicketViaEngine($t);
+            $this->routeTicketViaEngine($ticket);
         }
     }
 
@@ -428,23 +288,9 @@ trait HandlesWafGuardEngine
             return;
         }
 
-        $ticket->update([
-            'status' => TicketStatus::IN_PROGRESS,
-            'started_at' => $ticket->started_at ?? now(),
-        ]);
-
-        $member->update([
-            'deep_focus_until' => now()->addMinutes(45),
-        ]);
-
-        TicketEvent::create([
-            'ticket_id' => $ticket->id,
-            'actor_type' => 'member',
-            'actor_name' => $member->name,
-            'event_type' => 'focus_started',
-            'created_at' => now(),
-        ]);
-
+        $ticket->update(['status' => TicketStatus::IN_PROGRESS, 'started_at' => $ticket->started_at ?? now()]);
+        $member->update(['deep_focus_until' => now()->addMinutes(45)]);
+        TicketEvent::create(['ticket_id' => $ticket->id, 'actor_type' => 'member', 'actor_name' => $member->name, 'event_type' => 'focus_started', 'created_at' => now()]);
         $this->recomputeMemberTelemetry($member, $workspace);
     }
 
@@ -456,60 +302,16 @@ trait HandlesWafGuardEngine
             return;
         }
 
-        $peer = Member::where('workspace_id', $workspace->id)
-            ->where('id', '!=', $member->id)
-            ->where('circuit_state', CircuitState::CLOSED)
-            ->orderBy('active_load_pct')
-            ->first();
-
+        $peer = Member::where('workspace_id', $workspace->id)->where('id', '!=', $member->id)->where('circuit_state', CircuitState::CLOSED)->orderBy('active_load_pct')->first();
         if ($peer) {
-            $ticket->update([
-                'status' => TicketStatus::ASSIGNED,
-                'assigned_member_id' => $peer->id,
-            ]);
+            $ticket->update(['status' => TicketStatus::ASSIGNED, 'assigned_member_id' => $peer->id]);
             $member->increment('protected_count');
-
-            DecisionLog::create([
-                'workspace_id' => $workspace->id,
-                'ticket_id' => $ticket->id,
-                'decision_source' => DecisionSource::FALLBACK,
-                'action' => DecisionAction::REROUTE,
-                'target_member_id' => $peer->id,
-                'protected_member_id' => $member->id,
-                'critical_blocker_prob' => 0.450,
-                'recovery_violation_prob' => 0.250,
-                'cognitive_impact_score' => ((int) $ticket->cognitive_weight) * 20,
-                'sticky_revision_prob' => 0.150,
-                'confidence' => 0.910,
-                'raw_response' => ['peer_assist' => true],
-                'state_snapshot' => ['from' => $member->name, 'to' => $peer->name],
-                'reason_summary' => "{$member->name} meminta bantuan rekan; tugas dialihkan ke {$peer->name} ({$peer->circuit_state->value}).",
-            ]);
-
+            $this->recordDecisionAndEvent($workspace, $ticket, DecisionAction::REROUTE, $peer, $member, "{$member->name} meminta bantuan rekan; dialihkan ke {$peer->name}.", 0.45, 0.25, (int) $ticket->cognitive_weight);
             $this->recomputeMemberTelemetry($peer, $workspace);
         } else {
-            $ticket->update([
-                'status' => TicketStatus::ESCALATED_LEAD,
-                'assigned_member_id' => null,
-            ]);
-
-            DecisionLog::create([
-                'workspace_id' => $workspace->id,
-                'ticket_id' => $ticket->id,
-                'decision_source' => DecisionSource::FALLBACK,
-                'action' => DecisionAction::ESCALATE_LEAD,
-                'protected_member_id' => $member->id,
-                'critical_blocker_prob' => 0.700,
-                'recovery_violation_prob' => 0.400,
-                'cognitive_impact_score' => ((int) $ticket->cognitive_weight) * 20,
-                'sticky_revision_prob' => 0.100,
-                'confidence' => 0.880,
-                'raw_response' => ['escalated_to_lead' => true],
-                'state_snapshot' => ['from' => $member->name],
-                'reason_summary' => 'Semua rekan sedang padat/tidak sehat; permintaan bantuan dieskalasi ke Team Lead.',
-            ]);
+            $ticket->update(['status' => TicketStatus::ESCALATED_LEAD, 'assigned_member_id' => null]);
+            $this->recordDecisionAndEvent($workspace, $ticket, DecisionAction::ESCALATE_LEAD, null, $member, 'Semua rekan padat; dieskalasi ke Team Lead.', 0.7, 0.4, (int) $ticket->cognitive_weight);
         }
-
         $this->recomputeMemberTelemetry($member, $workspace);
     }
 
@@ -527,31 +329,18 @@ trait HandlesWafGuardEngine
             'resolved_at' => now(),
         ]);
 
-        $stillInProgress = Ticket::where('assigned_member_id', $member->id)
-            ->where('status', TicketStatus::IN_PROGRESS->value)
-            ->exists();
-
         $updates = [];
-        if (! $stillInProgress) {
+        if (! Ticket::where('assigned_member_id', $member->id)->where('status', TicketStatus::IN_PROGRESS->value)->exists()) {
             $updates['deep_focus_until'] = null;
         }
-        $now = $this->effectiveNowFor($workspace);
-        if ($ticket->cognitive_weight >= 4 || ! $this->isWithinWorkHoursFor($workspace, $now)) {
+        if ($ticket->cognitive_weight >= 4 || ! $this->isWithinWorkHoursFor($workspace, $this->effectiveNowFor($workspace))) {
             $updates['cooldown_until'] = now()->addMinutes($workspace->cooldown_minutes);
         }
         if ($updates !== []) {
             $member->update($updates);
         }
 
-        TicketEvent::create([
-            'ticket_id' => $ticket->id,
-            'actor_type' => 'member',
-            'actor_name' => $member->name,
-            'event_type' => 'resolved',
-            'metadata' => ['note' => $ticket->resolution_note],
-            'created_at' => now(),
-        ]);
-
+        TicketEvent::create(['ticket_id' => $ticket->id, 'actor_type' => 'member', 'actor_name' => $member->name, 'event_type' => 'resolved', 'created_at' => now()]);
         $this->recomputeMemberTelemetry($member, $workspace);
     }
 
@@ -562,13 +351,51 @@ trait HandlesWafGuardEngine
         }
 
         $member->update(['deep_focus_until' => null]);
-
-        $count = Ticket::where('assigned_member_id', $member->id)
-            ->where('status', TicketStatus::QUEUED_BREAK->value)
-            ->update(['status' => TicketStatus::ASSIGNED->value]);
-
+        $count = Ticket::where('assigned_member_id', $member->id)->where('status', TicketStatus::QUEUED_BREAK->value)->update(['status' => TicketStatus::ASSIGNED->value]);
         $this->recomputeMemberTelemetry($member, $workspace);
 
         return $count;
+    }
+
+    private function recordDecisionAndEvent(
+        Workspace $workspace,
+        Ticket $ticket,
+        DecisionAction $action,
+        ?Member $target,
+        ?Member $protected,
+        string $reason,
+        float $blockerProb,
+        float $recoveryProb,
+        int $weight,
+        ?User $lead = null,
+        ?string $overrideReason = null,
+    ): DecisionLog {
+        TicketEvent::create([
+            'ticket_id' => $ticket->id,
+            'actor_type' => $lead ? 'lead' : 'system',
+            'actor_name' => $lead?->name ?? 'Jev Gatekeeper (Fallback)',
+            'event_type' => $lead ? 'manual_override' : 'routed_'.$action->value,
+            'created_at' => now(),
+        ]);
+
+        return DecisionLog::create([
+            'workspace_id' => $workspace->id,
+            'ticket_id' => $ticket->id,
+            'decision_source' => DecisionSource::FALLBACK,
+            'action' => $action,
+            'target_member_id' => $target?->id,
+            'protected_member_id' => $protected?->id,
+            'critical_blocker_prob' => $blockerProb,
+            'recovery_violation_prob' => $recoveryProb,
+            'cognitive_impact_score' => $weight * 20,
+            'sticky_revision_prob' => $ticket->parent_ticket_id ? 0.82 : 0.15,
+            'confidence' => $lead ? 1.0 : 0.895,
+            'raw_response' => ['source' => 'temporary_fallback', 'action' => $action->value],
+            'state_snapshot' => ['simulated_clock' => $workspace->simulated_clock, 'target' => $target?->name, 'protected' => $protected?->name],
+            'reason_summary' => $reason,
+            'overridden_by_user_id' => $lead?->id,
+            'override_reason' => $overrideReason,
+            'overridden_at' => $lead ? now() : null,
+        ]);
     }
 }

@@ -193,11 +193,6 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                         Budi (IT)
                     </button>
                 </div>
-                @if(($primaryMode ?? 'login') === 'login')
-                    <button type="button" wire:click="enterDemoSandbox" class="w-full text-center text-xs font-semibold pt-1 cursor-pointer hover:underline" style="color: var(--wg-brand-soft-text);">
-                        Atau coba Demo Sandbox tanpa login -&gt;
-                    </button>
-                @endif
             </div>
         </div>
     </div>

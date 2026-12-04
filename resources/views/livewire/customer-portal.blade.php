@@ -17,10 +17,9 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau % beban internal ke pe
         </div>
         <div class="flex items-center gap-2">
             <span
-                class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold"
+                class="inline-flex items-center rounded-lg px-3 py-1.5 text-[11px] font-semibold"
                 style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); color: var(--wg-closed);"
             >
-                <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--wg-closed);"></span>
                 Webhook HMAC-SHA256 Aktif
             </span>
         </div>
@@ -112,7 +111,7 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau % beban internal ke pe
                     <input
                         type="text"
                         wire:model="title"
-                        placeholder="Contoh: Checkout gagal memproses pembayaran setelah OTP dimasukkan"
+                        placeholder="Contoh: Pembayaran tidak terverifikasi otomatis"
                         class="wg-input"
                         required
                     >
@@ -175,7 +174,7 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau % beban internal ke pe
                             type="text"
                             wire:model="lookupInput"
                             wire:keydown.enter.prevent="trackTicket"
-                            placeholder="Kode Lacak (cth: WAF-N001)"
+                            placeholder="Kode Lacak (cth: WAF-XXXX)"
                             class="wg-input font-mono uppercase"
                         >
                         <button type="button" wire:click="trackTicket" class="wg-btn-secondary shrink-0">
@@ -323,7 +322,7 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau % beban internal ke pe
                         Belum Ada Tiket Dipilih
                     </div>
                     <p class="text-[13px]" style="color: var(--wg-text-secondary);">
-                        Kirim laporan di sebelah kiri atau masukkan kode lacak (misal <span class="font-mono font-semibold">WAF-N001</span>) untuk memantau status secara langsung.
+                        Kirim laporan di sebelah kiri atau masukkan kode lacak (misal <span class="font-mono font-semibold">WAF-XXXX</span>) untuk memantau status secara langsung.
                     </p>
                 </div>
             @endif

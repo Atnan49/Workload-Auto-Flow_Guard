@@ -157,7 +157,7 @@ Tampilan halaman `/audit` (AuditLog) sesuai 06 - Audit & Wellbeing di UIUXWAFGUA
                     Log Audit Keputusan Jev AI
                 </h2>
                 <span class="rounded px-2.5 py-1 text-[11px] font-semibold" style="background-color: var(--wg-subtle); color: var(--wg-text-secondary);">
-                    Catatan Permanen ({{ $logs->count() }})
+                    Catatan Permanen ({{ $logs->total() }})
                 </span>
             </div>
 
@@ -246,6 +246,32 @@ Tampilan halaman `/audit` (AuditLog) sesuai 06 - Audit & Wellbeing di UIUXWAFGUA
                     </div>
                 @endforelse
             </div>
+
+            @if($logs->hasPages())
+                <div class="flex items-center justify-between gap-3 pt-2 border-t" style="border-color: var(--wg-border);">
+                    <span class="text-[11px] font-semibold" style="color: var(--wg-text-secondary);">
+                        Halaman {{ $logs->currentPage() }} dari {{ $logs->lastPage() }} ({{ $logs->total() }} log)
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            wire:click="previousPage"
+                            @disabled($logs->onFirstPage())
+                            class="wg-btn-secondary !py-1.5 !px-3 !text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            &lt; Sebelumnya
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="nextPage"
+                            @disabled(! $logs->hasMorePages())
+                            class="wg-btn-secondary !py-1.5 !px-3 !text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            Berikutnya &gt;
+                        </button>
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 

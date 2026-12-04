@@ -22,6 +22,7 @@ use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts::app')]
@@ -29,6 +30,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AuditLog extends Component
 {
     use ResolvesWorkspace;
+    use WithPagination;
 
     public string $period = '7d';
 
@@ -42,9 +44,27 @@ class AuditLog extends Component
 
     public ?int $inspectedLogId = null;
 
+    public function updating(string $property): void
+    {
+        if (in_array($property, ['period', 'filterAction', 'filterSource', 'filterDepartment', 'filterOverridden'], true)) {
+            $this->resetPage();
+        }
+    }
+
+    public function mount(): void
+    {
+        $this->requireAuthorizedWorkspace();
+    }
+
     public function inspectLog(int $logId): void
     {
-        $this->inspectedLogId = $logId;
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
+        $log = DecisionLog::where('workspace_id', $workspace->id)->findOrFail($logId);
+        $this->inspectedLogId = $log->id;
     }
 
     public function closeInspection(): void
@@ -137,7 +157,7 @@ class AuditLog extends Component
     public function render(): View
     {
         $workspace = $this->resolveActiveWorkspace();
-        $logs = $this->buildFilteredQuery($workspace->id)->get();
+        $logs = $this->buildFilteredQuery($workspace->id)->paginate(5);
 
         $allWorkspaceLogs = DecisionLog::where('workspace_id', $workspace->id)->get();
         $members = Member::where('workspace_id', $workspace->id)->orderBy('id')->get();
@@ -154,7 +174,9 @@ class AuditLog extends Component
         $savedHours = max(2, ($nightPrevented + $rerouteCount + $burnoutTrips) * 2);
 
         $inspectedLog = $this->inspectedLogId
-            ? DecisionLog::with(['ticket', 'targetMember', 'protectedMember', 'overriddenBy'])->find($this->inspectedLogId)
+            ? DecisionLog::with(['ticket', 'targetMember', 'protectedMember', 'overriddenBy'])
+                ->where('workspace_id', $workspace->id)
+                ->find($this->inspectedLogId)
             : null;
 
         $weeklyBars = [

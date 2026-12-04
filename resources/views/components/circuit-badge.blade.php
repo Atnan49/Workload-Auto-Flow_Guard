@@ -25,9 +25,8 @@ Blade Component: <x-circuit-badge :state="..." />
 @endphp
 
 <span
-    {{ $attributes->merge(['class' => "inline-flex items-center gap-1.5 rounded font-semibold leading-none tracking-tight {$padding}"]) }}
+    {{ $attributes->merge(['class' => "inline-flex items-center rounded font-semibold leading-none tracking-tight {$padding}"]) }}
     style="background-color: {{ $bg }}; color: {{ $fg }};"
 >
-    <span class="h-1.5 w-1.5 rounded-full shrink-0" style="background-color: {{ $dot }};"></span>
     <span>{{ $label ?? $defaultLabel }}</span>
 </span>

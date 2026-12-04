@@ -171,20 +171,20 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                 </div>
             </div>
 
-            {{-- Panel 3: Webhook Integrasi Eksternal & HMAC --}}
-            <div class="wg-panel p-6 space-y-4" x-data="{ copiedUrl: false, copiedSecret: false, copiedJson: false }">
+            {{-- Panel 3: Webhook Integrasi Eksternal & HMAC (sesuai FigCraft 07) --}}
+            <div class="wg-panel p-6 space-y-4" x-data="{ copiedUrl: false, copiedSecret: false, copiedJson: false, showJson: false }">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                        Webhook Integrasi Eksternal &amp; X-WafGuard-Secret
+                        Webhook Integrasi Eksternal &amp; HMAC-SHA256
                     </h2>
                     <span class="rounded px-2.5 py-1 text-[11px] font-semibold" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
                         Verifikasi Aktif
                     </span>
                 </div>
 
-                <div class="wg-inset p-4 space-y-2.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-mono text-[13px] font-semibold break-all" style="color: var(--wg-text-primary);">
+                <div class="wg-inset px-4 py-3.5 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="font-mono text-[13px] font-semibold truncate" style="color: var(--wg-text-primary);">
                             POST {{ $webhookUrl }}
                         </span>
                         <button
@@ -198,28 +198,26 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                         </button>
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--wg-border);">
+                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
                         <span class="font-mono text-[11px]" style="color: var(--wg-text-secondary);">
-                            Header: <strong>X-WafGuard-Secret:</strong> {{ $maskedSecret }}
+                            X-WafGuard-Secret: {{ $maskedSecret }}
                         </span>
-                        <div class="flex items-center gap-3">
-                            <button
-                                type="button"
-                                @click="navigator.clipboard?.writeText('{{ $workspace->webhook_secret }}'); copiedSecret = true; setTimeout(() => copiedSecret = false, 2000)"
-                                class="text-[11px] font-semibold cursor-pointer"
-                                style="color: var(--wg-brand-soft-text);"
-                            >
-                                <span x-show="!copiedSecret">Salin Secret</span>
-                                <span x-show="copiedSecret" x-cloak style="color: var(--wg-closed);">Tersalin!</span>
-                            </button>
-                            <button type="button" wire:click="rotateWebhookSecret" class="text-[11px] font-semibold cursor-pointer" style="color: var(--wg-amber);">
-                                Putar Secret
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            @click="navigator.clipboard?.writeText('{{ $workspace->webhook_secret }}'); copiedSecret = true; setTimeout(() => copiedSecret = false, 2000)"
+                            class="text-[11px] font-semibold cursor-pointer"
+                            style="color: var(--wg-brand-soft-text);"
+                        >
+                            <span x-show="!copiedSecret">Salin</span>
+                            <span x-show="copiedSecret" x-cloak style="color: var(--wg-closed);">Tersalin!</span>
+                        </button>
+                        <button type="button" wire:click="rotateWebhookSecret" class="text-[11px] font-semibold cursor-pointer" style="color: var(--wg-amber);">
+                            Putar
+                        </button>
                     </div>
                 </div>
 
-                <div class="space-y-1.5">
+                <div x-show="showJson" x-collapse x-cloak class="space-y-1.5">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-semibold uppercase tracking-wide" style="color: var(--wg-text-secondary);">
                             Contoh Payload JSON
@@ -240,6 +238,25 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
   "description": "Gagal memproses callback payment gateway.",
   "reporter_name": "Sentry Alert"
 }</pre>
+                </div>
+
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <span class="text-[11px]" style="color: var(--wg-text-secondary);">
+                        Integrasi langsung laporan eksternal ke antrean Jev AI dengan proteksi header secret
+                    </span>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" @click="showJson = !showJson" class="wg-btn-secondary !py-2 !px-3.5 !text-xs">
+                            <span x-text="showJson ? 'Tutup JSON' : 'Contoh JSON'">Contoh JSON</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="navigator.clipboard?.writeText('{{ $webhookUrl }}'); copiedUrl = true; setTimeout(() => copiedUrl = false, 2000)"
+                            class="wg-btn-primary !py-2 !px-4 !text-xs"
+                        >
+                            <span x-show="!copiedUrl">Salin Endpoint Webhook</span>
+                            <span x-show="copiedUrl" x-cloak>Endpoint Tersalin!</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

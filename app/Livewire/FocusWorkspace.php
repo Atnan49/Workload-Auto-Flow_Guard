@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace App\Livewire;
 
 use App\Enums\TicketStatus;
+use App\Enums\UserRole;
 use App\Livewire\Concerns\HandlesWafGuardEngine;
 use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\DecisionLog;
@@ -41,30 +42,37 @@ class FocusWorkspace extends Component
 
     public function mount(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        $user = Auth::user();
-
-        if (! $workspace->is_demo && $user?->member) {
-            $this->selectedMemberId = $user->member->id;
-        } else {
-            $first = Member::where('workspace_id', $workspace->id)->orderBy('id')->first();
-            $this->selectedMemberId = $first?->id;
-        }
-    }
-
-    public function selectMember(int $memberId): void
-    {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $workspace->is_demo && Auth::user()?->role?->value !== 'lead') {
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace) {
             return;
         }
 
-        $this->selectedMemberId = $memberId;
+        $user = Auth::user();
+        if (! $workspace->is_demo && $user?->member) {
+            $this->selectedMemberId = $user->member->id;
+        } else {
+            $this->selectedMemberId = Member::where('workspace_id', $workspace->id)->orderBy('id')->value('id');
+        }
+    }
+
+    public function selectMember(int|string $memberId): void
+    {
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace || ! $this->canPerformAction($workspace, UserRole::LEAD)) {
+            return;
+        }
+
+        $member = Member::where('workspace_id', $workspace->id)->findOrFail((int) $memberId);
+        $this->selectedMemberId = $member->id;
     }
 
     public function startFocus(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
         $member = $this->resolveActiveMember($workspace->id);
         if (! $member) {
             return;
@@ -80,7 +88,11 @@ class FocusWorkspace extends Component
 
     public function requestHelp(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
         $member = $this->resolveActiveMember($workspace->id);
         if (! $member) {
             return;
@@ -96,7 +108,11 @@ class FocusWorkspace extends Component
 
     public function completeTicket(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
         $member = $this->resolveActiveMember($workspace->id);
         if (! $member) {
             return;
@@ -113,7 +129,11 @@ class FocusWorkspace extends Component
 
     public function endFocusAndReleaseBreakQueue(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
         $member = $this->resolveActiveMember($workspace->id);
         if (! $member) {
             return;
@@ -126,11 +146,8 @@ class FocusWorkspace extends Component
     protected function resolveActiveMember(int $workspaceId): ?Member
     {
         $user = Auth::user();
-        if ($user && $user->role?->value !== 'lead') {
-            $own = Member::where('workspace_id', $workspaceId)->where('user_id', $user->id)->first();
-            if ($own) {
-                return $own;
-            }
+        if ($user && $user->role !== UserRole::LEAD) {
+            return Member::where('workspace_id', $workspaceId)->where('user_id', $user->id)->first();
         }
 
         return Member::where('workspace_id', $workspaceId)->find($this->selectedMemberId)
@@ -144,7 +161,7 @@ class FocusWorkspace extends Component
 
         $allMembers = Member::where('workspace_id', $workspace->id)->orderBy('id')->get();
         $activeMember = $this->resolveActiveMember($workspace->id);
-        $canSwitchMember = $workspace->is_demo || Auth::user()?->role?->value === 'lead';
+        $canSwitchMember = $this->canPerformAction($workspace, UserRole::LEAD);
 
         $activeQueue = $activeMember
             ? Ticket::where('workspace_id', $workspace->id)

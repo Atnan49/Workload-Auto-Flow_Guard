@@ -21,6 +21,7 @@ use App\Models\Ticket;
 use App\Models\TicketEvent;
 use App\Models\Workspace;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -60,29 +61,24 @@ class CustomerPortal extends Component
     public function mount(?string $slug = null): void
     {
         $this->slug = $slug;
-        $workspace = $this->resolvePortalWorkspace();
+        $this->resolvePortalWorkspace();
 
-        if ($this->trackingCode === '') {
-            $latest = Ticket::where('workspace_id', $workspace->id)->latest()->first();
-            if ($latest) {
-                $this->trackingCode = $latest->tracking_code;
-                $this->lookupInput = $latest->tracking_code;
-            }
-        } else {
-            $this->lookupInput = $this->trackingCode;
-        }
+        $this->trackingCode = strtoupper(trim($this->trackingCode));
+        $this->lookupInput = $this->trackingCode;
     }
 
     protected function resolvePortalWorkspace(): Workspace
     {
         if ($this->slug) {
-            $bySlug = Workspace::where('slug', $this->slug)->first();
-            if ($bySlug) {
-                return $bySlug;
-            }
+            return Workspace::where('slug', $this->slug)->firstOrFail();
         }
 
-        return $this->resolveActiveWorkspace();
+        if (Auth::check() || session()->has('active_workspace_id')) {
+            return $this->resolveActiveWorkspace();
+        }
+
+        return Workspace::where('slug', 'nusashop')->first()
+            ?? Workspace::where('is_demo', false)->firstOrFail();
     }
 
     public function submitReport(): void
@@ -144,9 +140,7 @@ class CustomerPortal extends Component
     public function trackTicket(): void
     {
         $code = strtoupper(trim($this->lookupInput));
-        if ($code !== '') {
-            $this->trackingCode = $code;
-        }
+        $this->trackingCode = $code;
     }
 
     public function render(): View

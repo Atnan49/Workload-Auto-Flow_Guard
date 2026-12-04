@@ -10,12 +10,10 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\DecisionLog;
 use App\Models\Member;
 use App\Models\Workspace;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -25,26 +23,6 @@ use Livewire\Component;
 #[Title('WafGuard — Lindungi Fokus Tim Tanpa Melewatkan Insiden Kritis')]
 class LandingPage extends Component
 {
-    use ResolvesWorkspace;
-
-    public string $selectedDemoRole = 'lead';
-
-    public function enterDemoWorkspace(): void
-    {
-        Auth::logout();
-
-        $demo = Workspace::where('is_demo', true)->first() ?? $this->resolveActiveWorkspace();
-        session(['active_workspace_id' => $demo->id]);
-
-        $targetRoute = match ($this->selectedDemoRole) {
-            'cs' => 'cs-desk',
-            'member' => 'workspace',
-            default => 'control-room',
-        };
-
-        $this->redirectRoute($targetRoute, navigate: true);
-    }
-
     public function render(): View
     {
         $hasTables = Schema::hasTable('workspaces')
@@ -53,8 +31,7 @@ class LandingPage extends Component
 
         $showcaseWorkspace = $hasTables
             ? (Workspace::where('slug', 'nusashop')->first()
-                ?? Workspace::where('is_demo', true)->first()
-                ?? Workspace::first())
+                ?? Workspace::where('is_demo', false)->first())
             : null;
 
         $members = ($hasTables && $showcaseWorkspace)

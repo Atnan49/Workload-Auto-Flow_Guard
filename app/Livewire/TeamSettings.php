@@ -35,7 +35,6 @@ class TeamSettings extends Component
 
     public string $activeSection = 'rules';
 
-    // Workspace policy fields
     public string $workStart = '09:00';
 
     public string $workEnd = '18:00';
@@ -46,7 +45,6 @@ class TeamSettings extends Component
 
     public int $cooldownMinutes = 30;
 
-    // Member modal / CRUD fields
     public bool $showMemberModal = false;
 
     public ?int $editingMemberId = null;
@@ -73,9 +71,9 @@ class TeamSettings extends Component
 
     public function mount(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            abort(403, 'Halaman Pengaturan hanya untuk Team Lead.');
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
         }
 
         $this->workStart = $workspace->work_start ?: '09:00';
@@ -87,9 +85,9 @@ class TeamSettings extends Component
 
     public function savePolicy(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            abort(403);
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
         }
 
         $validated = $this->validate([
@@ -115,13 +113,21 @@ class TeamSettings extends Component
 
     public function openCreateMember(): void
     {
+        if (! $this->requireAuthorizedWorkspace(UserRole::LEAD)) {
+            return;
+        }
+
         $this->resetMemberForm();
         $this->showMemberModal = true;
     }
 
     public function openEditMember(int $memberId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
+        }
+
         $member = Member::with('user')->where('workspace_id', $workspace->id)->findOrFail($memberId);
 
         $this->editingMemberId = $member->id;
@@ -139,9 +145,9 @@ class TeamSettings extends Component
 
     public function saveMember(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            abort(403);
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
         }
 
         $existingMember = $this->editingMemberId
@@ -222,7 +228,11 @@ class TeamSettings extends Component
 
     public function toggleStandby(int $memberId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
+        }
+
         $member = Member::where('workspace_id', $workspace->id)->findOrFail($memberId);
         $member->update(['is_standby' => ! $member->is_standby]);
         $this->flashMessage = "Status Standby {$member->name} diubah.";
@@ -230,9 +240,9 @@ class TeamSettings extends Component
 
     public function deleteMember(int $memberId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            abort(403);
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
         }
 
         $member = Member::where('workspace_id', $workspace->id)->findOrFail($memberId);
@@ -243,9 +253,9 @@ class TeamSettings extends Component
 
     public function rotateWebhookSecret(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            abort(403);
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
         }
 
         $workspace->update(['webhook_secret' => Str::random(64)]);

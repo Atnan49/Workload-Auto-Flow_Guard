@@ -74,19 +74,9 @@ Tampilan halaman `/` (LandingPage) sesuai 02 - Landing & Entry di UIUXWAFGUARD.f
                     <a href="{{ route('register') }}" wire:navigate class="wg-btn-primary flex-1 py-2.5 text-center">
                         Daftar Sekarang dengan Email Kerja
                     </a>
-
-                    @if(\Illuminate\Support\Facades\Route::has('demo.enter'))
-                        <form method="POST" action="{{ route('demo.enter') }}" class="sm:w-auto">
-                            @csrf
-                            <button type="submit" class="wg-btn-secondary w-full py-2.5">
-                                Masuk Control Room Demo
-                            </button>
-                        </form>
-                    @else
-                        <button type="button" wire:click="enterDemoWorkspace" class="wg-btn-secondary py-2.5">
-                            Masuk Control Room Demo
-                        </button>
-                    @endif
+                    <a href="{{ route('portal') }}" wire:navigate class="wg-btn-secondary py-2.5 text-center">
+                        Portal Pelaporan
+                    </a>
                 </div>
             </div>
         </div>
@@ -104,10 +94,9 @@ Tampilan halaman `/` (LandingPage) sesuai 02 - Landing & Entry di UIUXWAFGUARD.f
                     </span>
                 </div>
                 <span
-                    class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold shrink-0"
+                    class="inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold shrink-0"
                     style="background-color: var(--wg-closed-bg); color: var(--wg-closed);"
                 >
-                    <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--wg-closed);"></span>
                     Jev Engine Live
                 </span>
             </div>

@@ -40,12 +40,12 @@ Route::middleware($resolveMw)->group(function () use ($leadRoleMw, $csRoleMw): v
     Route::livewire('/settings', TeamSettings::class)->middleware($leadRoleMw)->name('settings');
 });
 
-Route::get('/logout', function (Request $request) {
+Route::post('/logout', function (Request $request) {
     Auth::logout();
     $request->session()->invalidate();
     $request->session()->regenerateToken();
 
     return redirect()->route('home');
-})->name('logout.get');
+})->name('logout.post');
 
 require __DIR__.'/actions.php';

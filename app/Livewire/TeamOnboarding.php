@@ -49,9 +49,17 @@ class TeamOnboarding extends Component
 
     public ?string $flashMessage = null;
 
+    public function mount(): void
+    {
+        $this->requireAuthorizedWorkspace(UserRole::LEAD);
+    }
+
     public function addMember(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
+        }
 
         $validated = $this->validate([
             'memberName' => ['required', 'string', 'max:100'],
@@ -99,6 +107,10 @@ class TeamOnboarding extends Component
 
     public function finishOnboarding(): void
     {
+        if (! $this->requireAuthorizedWorkspace(UserRole::LEAD)) {
+            return;
+        }
+
         $this->redirectRoute('control-room', navigate: true);
     }
 

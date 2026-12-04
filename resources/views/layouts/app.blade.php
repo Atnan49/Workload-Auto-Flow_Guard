@@ -14,17 +14,25 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
     $hasWorkspaceTable = \Illuminate\Support\Facades\Schema::hasTable('workspaces');
     $activeWorkspace = null;
     if ($hasWorkspaceTable) {
-        if (session()->has('active_workspace_id')) {
-            $activeWorkspace = \App\Models\Workspace::find(session('active_workspace_id'));
-        }
-        if (! $activeWorkspace && $user) {
-            $activeWorkspace = \App\Models\Workspace::where('owner_user_id', $user->id)->first()
-                ?? $user->member?->workspace;
-        }
-        if (! $activeWorkspace) {
-            $activeWorkspace = \App\Models\Workspace::where('slug', 'nusashop')->first()
-                ?? \App\Models\Workspace::where('is_demo', true)->first()
-                ?? \App\Models\Workspace::first();
+        if ($user) {
+            if (session()->has('active_workspace_id')) {
+                $activeWorkspace = \App\Models\Workspace::where('id', session('active_workspace_id'))
+                    ->where(function ($q) use ($user): void {
+                        $q->where('owner_user_id', $user->id)
+                            ->orWhereHas('members', fn ($mq) => $mq->where('user_id', $user->id));
+                    })
+                    ->first();
+            }
+            if (! $activeWorkspace) {
+                $activeWorkspace = \App\Models\Workspace::where('owner_user_id', $user->id)->first()
+                    ?? $user->member?->workspace;
+            }
+        } elseif ($routeName === 'portal' && request()->route('slug')) {
+            $activeWorkspace = \App\Models\Workspace::where('slug', request()->route('slug'))->first();
+        } elseif (session()->has('active_workspace_id')) {
+            $activeWorkspace = \App\Models\Workspace::where('id', session('active_workspace_id'))
+                ->where('is_demo', true)
+                ->first();
         }
     }
 
@@ -200,13 +208,9 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         {{-- Simulated Clock / Mode Pill --}}
                         @if(! $isOnboarding && ! $isGuestPortal)
                             <div
-                                class="hidden xl:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                                class="hidden xl:inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold"
                                 style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); color: {{ $simClock ? 'var(--wg-amber)' : 'var(--wg-closed)' }};"
                             >
-                                <span
-                                    class="h-1.5 w-1.5 rounded-full"
-                                    style="background-color: {{ $simClock ? 'var(--wg-amber)' : 'var(--wg-closed)' }};"
-                                ></span>
                                 @if($simClock)
                                     <span>Simulasi {{ $simClock }} WIB</span>
                                 @elseif($standbyCount > 0)
@@ -217,10 +221,9 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                             </div>
                         @elseif($isGuestPortal)
                             <span
-                                class="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                                class="hidden sm:inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold"
                                 style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); color: var(--wg-closed);"
                             >
-                                <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--wg-closed);"></span>
                                 Jev AI Siap Menerima
                             </span>
                         @endif
@@ -285,18 +288,12 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                                         {{ $user ? 'Ganti Akun' : 'Masuk Akun Perusahaan' }}
                                     </a>
                                     @if($user)
-                                        @if(Route::has('auth.logout'))
-                                            <form method="POST" action="{{ route('auth.logout') }}">
-                                                @csrf
-                                                <button type="submit" class="w-full text-left rounded-lg px-3 py-2 text-[13px] font-semibold cursor-pointer" style="color: var(--wg-open);">
-                                                    Keluar
-                                                </button>
-                                            </form>
-                                        @else
-                                            <a href="{{ route('logout.get') }}" class="block rounded-lg px-3 py-2 text-[13px] font-semibold" style="color: var(--wg-open);">
+                                        <form method="POST" action="{{ \Illuminate\Support\Facades\Route::has('auth.logout') ? route('auth.logout') : route('logout.post') }}">
+                                            @csrf
+                                            <button type="submit" class="w-full text-left rounded-lg px-3 py-2 text-[13px] font-semibold cursor-pointer" style="color: var(--wg-open);">
                                                 Keluar
-                                            </a>
-                                        @endif
+                                            </button>
+                                        </form>
                                     @endif
                                 </div>
                             </div>

@@ -44,7 +44,6 @@ class CsDesk extends Component
 
     public string $csNotes = '';
 
-    // Modal Catat Laporan Kanal CS
     public bool $showCreateModal = false;
 
     public string $newTicketType = 'complaint';
@@ -61,9 +60,9 @@ class CsDesk extends Component
 
     public function mount(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD, UserRole::CS)) {
-            abort(403, 'Halaman Meja CS hanya untuk Lead atau Customer Service.');
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD, UserRole::CS);
+        if (! $workspace) {
+            return;
         }
 
         $first = Ticket::where('workspace_id', $workspace->id)
@@ -79,14 +78,22 @@ class CsDesk extends Component
 
     public function selectTicket(int $ticketId): void
     {
-        $this->selectedTicketId = $ticketId;
-        $ticket = Ticket::find($ticketId);
-        $this->csNotes = (string) ($ticket?->cs_notes ?? '');
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD, UserRole::CS);
+        if (! $workspace) {
+            return;
+        }
+
+        $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
+        $this->selectedTicketId = $ticket->id;
+        $this->csNotes = (string) ($ticket->cs_notes ?? '');
     }
 
     public function createCsTicket(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD, UserRole::CS);
+        if (! $workspace) {
+            return;
+        }
 
         $validated = $this->validate([
             'newTicketType' => ['required', Rule::in(array_column(TicketType::cases(), 'value'))],
@@ -126,7 +133,11 @@ class CsDesk extends Component
 
     public function saveCsNotes(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD, UserRole::CS);
+        if (! $workspace) {
+            return;
+        }
+
         $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
         $ticket->update(['cs_notes' => $this->csNotes]);
 
@@ -144,7 +155,11 @@ class CsDesk extends Component
 
     public function resolveTierOne(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD, UserRole::CS);
+        if (! $workspace) {
+            return;
+        }
+
         $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
 
         $ticket->update([
@@ -172,7 +187,11 @@ class CsDesk extends Component
 
     public function escalateToWafGuard(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD, UserRole::CS);
+        if (! $workspace) {
+            return;
+        }
+
         $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
 
         if ($this->csNotes !== '') {

@@ -23,7 +23,6 @@ use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\DecisionLog;
 use App\Models\Member;
 use App\Models\Ticket;
-use App\Models\Workspace;
 use App\Services\WorkspaceContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -52,22 +51,34 @@ class ControlRoom extends Component
 
     public ?string $flashMessage = null;
 
+    public function mount(): void
+    {
+        $this->requireAuthorizedWorkspace();
+    }
+
     public function setSimulatedClock(?string $clock): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
+        }
+
         if (class_exists(WorkspaceContext::class) && method_exists(WorkspaceContext::class, 'setSimulatedClock')) {
             app(WorkspaceContext::class)->setSimulatedClock($workspace, $clock);
         } else {
             $workspace->update(['simulated_clock' => $clock ?: null]);
         }
 
-        $label = $clock ? "Jam simulasi disetel ke {$clock} WIB." : 'Jam simulasi dikembalikan ke Realtime.';
-        $this->flashMessage = $label;
+        $this->flashMessage = $clock ? "Jam simulasi disetel ke {$clock} WIB." : 'Jam simulasi dikembalikan ke Realtime.';
     }
 
     public function triggerChaos(string $presetKey): void
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
+        }
+
         $this->runChaosPresetViaEngine($workspace, $presetKey);
 
         $labels = [
@@ -82,10 +93,8 @@ class ControlRoom extends Component
 
     public function releaseDigestNow(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            $this->flashMessage = 'Hanya Team Lead (atau mode Demo) yang dapat merilis Digest.';
-
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
             return;
         }
 
@@ -98,18 +107,12 @@ class ControlRoom extends Component
 
     public function openOverrideModal(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            $this->flashMessage = 'Manual Override hanya tersedia untuk Team Lead (atau mode Demo).';
-
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
             return;
         }
 
-        $ticket = Ticket::where('workspace_id', $workspace->id)->find($ticketId);
-        if (! $ticket) {
-            return;
-        }
-
+        $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
         $firstMember = Member::where('workspace_id', $workspace->id)->orderBy('active_load_pct')->first();
         $this->overrideTicketId = $ticket->id;
         $this->overrideMemberId = $ticket->assigned_member_id ?? $firstMember?->id;
@@ -119,9 +122,9 @@ class ControlRoom extends Component
 
     public function submitOverride(): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
-            abort(403);
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
         }
 
         $this->validate([
@@ -143,8 +146,8 @@ class ControlRoom extends Component
 
     public function selfAssignEscalated(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
             return;
         }
 
@@ -161,8 +164,8 @@ class ControlRoom extends Component
 
     public function deferToDigest(int $ticketId): void
     {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $this->canPerformAction($workspace, UserRole::LEAD)) {
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
             return;
         }
 
@@ -175,21 +178,6 @@ class ControlRoom extends Component
         ]);
 
         $this->flashMessage = "{$ticket->tracking_code} ditunda ke Morning Digest {$workspace->work_start}.";
-    }
-
-    public function resetDemoState(): void
-    {
-        $workspace = $this->resolveActiveWorkspace();
-        if (! $workspace->is_demo) {
-            return;
-        }
-
-        $template = Workspace::where('demo_template', true)->first();
-        if ($template && $template->id === $workspace->id) {
-            $workspace->update(['simulated_clock' => null]);
-        }
-
-        $this->flashMessage = 'State Demo Control Room disegarkan.';
     }
 
     public function render(): View
