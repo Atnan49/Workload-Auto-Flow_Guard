@@ -75,16 +75,24 @@ class WafGuardDemoSeeder extends Seeder
 
         // 3. Buat member di kedua workspace
         $demoMembers = $this->createMembers($demo);
-        $companyMembers = $this->createMembers($company, $budiUser);
+        $companyMembers = $this->createMembers($company, [
+            'Dina' => $lead->id,
+            'Sari' => $cs->id,
+            'Budi' => $budiUser->id,
+        ]);
 
         // 4. Buat tiket dan decision logs
         $this->createTickets($demo, $demoMembers, 'D');
         $this->createTickets($company, $companyMembers, 'N');
     }
 
+    /**
+     * @param  array<string, int>  $userMap
+     * @return array<string, Member>
+     */
     private function createMembers(
         Workspace $workspace,
-        ?User $budiUser = null
+        array $userMap = []
     ): array {
         $definitions = [
             [
@@ -92,10 +100,11 @@ class WafGuardDemoSeeder extends Seeder
                 'role_title' => 'Backend Developer',
                 'department' => Department::IT,
                 'skills' => ['backend', 'database', 'api'],
+                'active_load_pct' => 39,
             ],
             [
                 'name' => 'Budi',
-                'role_title' => 'Support',
+                'role_title' => 'Support IT',
                 'department' => Department::IT,
                 'skills' => ['support', 'troubleshooting', 'networking'],
                 'is_standby' => true,
@@ -105,18 +114,27 @@ class WafGuardDemoSeeder extends Seeder
                 'role_title' => 'Frontend Developer',
                 'department' => Department::CREATIVE,
                 'skills' => ['frontend', 'ui', 'javascript'],
+                'active_load_pct' => 24,
             ],
             [
                 'name' => 'Dina',
-                'role_title' => 'CS Lead',
+                'role_title' => 'Operations Lead',
                 'department' => Department::OPERATIONS,
-                'skills' => ['customer_service', 'management'],
+                'skills' => ['operations', 'management', 'coordination'],
+            ],
+            [
+                'name' => 'Sari',
+                'role_title' => 'Customer Support',
+                'department' => Department::CS,
+                'skills' => ['customer_service', 'triage', 'refund'],
+                'protected_count' => 1,
             ],
             [
                 'name' => 'Eko',
                 'role_title' => 'Finance Ops',
                 'department' => Department::FINANCE,
-                'skills' => ['finance', 'reporting'],
+                'skills' => ['finance', 'reporting', 'reconciliation'],
+                'protected_count' => 1,
             ],
         ];
 
@@ -125,25 +143,21 @@ class WafGuardDemoSeeder extends Seeder
         foreach ($definitions as $definition) {
             $name = $definition['name'];
 
-            $userId = (
-                $name === 'Budi' && $budiUser !== null
-            ) ? $budiUser->id : null;
-
             $members[$name] = Member::firstOrCreate(
                 [
                     'workspace_id' => $workspace->id,
                     'name' => $name,
                 ],
                 [
-                    'user_id' => $userId,
+                    'user_id' => $userMap[$name] ?? null,
                     'role_title' => $definition['role_title'],
                     'department' => $definition['department'],
                     'skills' => $definition['skills'],
                     'is_standby' => $definition['is_standby'] ?? false,
-                    'active_load_pct' => 0,
+                    'active_load_pct' => $definition['active_load_pct'] ?? 0,
                     'circuit_state' => CircuitState::CLOSED,
                     'late_night_count_48h' => 0,
-                    'protected_count' => 0,
+                    'protected_count' => $definition['protected_count'] ?? 0,
                 ]
             );
         }
@@ -164,7 +178,9 @@ class WafGuardDemoSeeder extends Seeder
                 'type' => TicketType::INCIDENT,
                 'status' => TicketStatus::IN_PROGRESS,
                 'member' => 'Andi',
+                'protected' => null,
                 'action' => DecisionAction::ALLOW,
+                'started_at' => now()->subMinutes(15),
             ],
             [
                 'code' => "WAF-{$prefix}002",
@@ -173,7 +189,9 @@ class WafGuardDemoSeeder extends Seeder
                 'type' => TicketType::BUG,
                 'status' => TicketStatus::ASSIGNED,
                 'member' => 'Citra',
+                'protected' => null,
                 'action' => DecisionAction::ALLOW,
+                'started_at' => null,
             ],
             [
                 'code' => "WAF-{$prefix}003",
@@ -182,7 +200,9 @@ class WafGuardDemoSeeder extends Seeder
                 'type' => TicketType::COMPLAINT,
                 'status' => TicketStatus::CS_TRIAGE,
                 'member' => 'Budi',
+                'protected' => 'Sari',
                 'action' => DecisionAction::THROTTLE,
+                'started_at' => null,
             ],
             [
                 'code' => "WAF-{$prefix}004",
@@ -191,12 +211,17 @@ class WafGuardDemoSeeder extends Seeder
                 'type' => TicketType::REVISION,
                 'status' => TicketStatus::QUEUED_DIGEST,
                 'member' => 'Eko',
+                'protected' => 'Eko',
                 'action' => DecisionAction::REROUTE,
+                'started_at' => null,
             ],
         ];
 
         foreach ($definitions as $index => $definition) {
             $member = $members[$definition['member']];
+            $protectedMember = $definition['protected'] !== null
+                ? $members[$definition['protected']]
+                : null;
 
             $ticket = Ticket::firstOrCreate(
                 ['tracking_code' => $definition['code']],
@@ -211,6 +236,7 @@ class WafGuardDemoSeeder extends Seeder
                     'status' => $definition['status'],
                     'assigned_member_id' => $member->id,
                     'cognitive_weight' => 2,
+                    'started_at' => $definition['started_at'],
                 ]
             );
 
@@ -221,7 +247,7 @@ class WafGuardDemoSeeder extends Seeder
                     'decision_source' => DecisionSource::JEV,
                     'action' => $definition['action'],
                     'target_member_id' => $member->id,
-                    'protected_member_id' => $members['Budi']->id,
+                    'protected_member_id' => $protectedMember?->id,
                     'critical_blocker_prob' => 0.150 + ($index * 0.050),
                     'recovery_violation_prob' => 0.100 + ($index * 0.050),
                     'cognitive_impact_score' => 20 + ($index * 10),

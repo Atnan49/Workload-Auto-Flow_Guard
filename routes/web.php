@@ -8,9 +8,11 @@ use Illuminate\Support\Facades\Route;
  * Daftarkan route Livewire 4 full-page di sini memakai Route::livewire(...)
  * (JANGAN edit routes/actions.php atau routes/api.php milik Atnan):
  * - Route::livewire('/', LandingPage::class)->name('home');
+ * - Route::livewire('/register', AuthRegister::class)->name('register');
  * - Route::livewire('/login', AuthLogin::class)->name('login');
  * - Route::livewire('/lapor/{slug?}', CustomerPortal::class)->name('portal');
  * - Route::middleware('workspace.resolve')->group(function () {
+ *       Route::livewire('/onboarding', TeamOnboarding::class)->middleware('workspace.role:lead')->name('onboarding');
  *       Route::livewire('/control-room', ControlRoom::class)->name('control-room');
  *       Route::livewire('/workspace', FocusWorkspace::class)->name('workspace');
  *       Route::livewire('/audit', AuditLog::class)->name('audit');
