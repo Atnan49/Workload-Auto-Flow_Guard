@@ -16,11 +16,6 @@ class WafGuardTestAccountsSeeder extends Seeder
 {
     public function run(): void
     {
-        // Seeder akun testing tidak dijalankan di production.
-        if (app()->environment('production')) {
-            return;
-        }
-
         // 1. Buat empat akun testing
         $accounts = [
             [
