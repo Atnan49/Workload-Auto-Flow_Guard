@@ -23,20 +23,22 @@ Online-service companies and startups run cross-functional teams—IT/Engineerin
 ## 2. Goals, Non-Goals, and Anti-Goals
 
 ### Goals
-- **Unified Online-Service Company Default:** Single workspace supporting cross-functional teams (`IT`, `CS`, `Operations`, `Finance`, `Creative`) with no artificial "IT vs Non-IT" mode split.
-- **Complete End-to-End Lifecycle:** Public customer report (`/lapor` directly into Jev), CS multi-channel triage & escalation (`/cs-desk`), inbound webhook, or Chaos Simulator → Jev System One decisioning → Circuit Breaker & Load Balancer routing → Employee Focus Workspace (`/workspace`: Start/Deep Focus, Escalate, Complete + Cooldown) → live reporter status sync & transparent Decision Audit (`/audit`).
-- **Judge-Ready Concurrent Demo + Real Single-Company Auth:** Session-isolated Live Demo Sandbox from `/` requiring zero login friction, paired with single-company workspace login (`lead`, `cs`, `member`) for real usage.
+- **Multi-Workspace SaaS Onboarding (Email Registration + Login):** Pendaftaran workspace langsung via `/register` (Nama, Email Kerja, Perusahaan, Password) membuat `User` (`role = 'lead'`) dan `Workspace` aktif secara instan tanpa OTP/hambatan verifikasi email, lalu mengarahkan ke `/onboarding` untuk menambah anggota tim pertama (tanpa dummy data).
+- **Complete End-to-End Lifecycle:** Public customer report (`/lapor/{slug}` dengan tampilan bersih khusus pelapor tanpa membocorkan beban internal karyawan), CS multi-channel triage & pemantauan tiket tertahan (`/cs-desk`), inbound webhook → Jev System One decisioning → Circuit Breaker & Load Balancer routing → Employee Focus Workspace (`/workspace`: Start/Deep Focus, Minta Bantuan, Complete + Cooldown 30m) → live reporter status sync & transparent Decision Audit (`/audit`).
+- **Role-Based Company Auth:** Standard login `/login` untuk `lead`, `cs`, dan `member` yang akunnya dibuatkan oleh Lead di `/onboarding` atau `/settings`, otomatis masuk ke workspace perusahaan masing-masing.
 - **Zero-Crash AI Resilience:** Real-time direct TypeSafe AI Jev calls (`noul`, `score`, `choice`) backed by a deterministic local heuristic fallback if `JEV_API_KEY` is missing, rate-limited, or times out, explicitly tagged in audit logs (`jev` vs `fallback`).
 - **Human Agency & Auditability:** Every decision logs raw probabilities and confidence and supports Team Lead `Manual Override` with an audited reason.
 
 ### Non-Goals (Out of Scope for Dec 18)
-- Multi-tenant SaaS self-serve workspace registration, billing/subscriptions, or enterprise SSO.
+- Billing/subscriptions atau enterprise SSO (SAML/OIDC).
+- Verifikasi OTP SMTP wajib yang memblokir pengguna baru/juri mencoba workspace secara langsung.
 - Conversational AI chatbots, psychological diagnosis/therapy advice, or auto-generated customer replies.
 - Native mobile apps or mandatory third-party OAuth setups (GitHub/Jira/Slack OAuth) to run core workflows.
 
 ### Anti-Goals
-- Forcing competition judges through registration/email verification or requiring them to supply an API key before testing the app.
-- Allowing concurrent judges to collide on a single shared mutable demo workspace.
+- Menampilkan tombol "Demo Sandbox" / "Demo Prototype" di halaman produk utama alih-alih alur registrasi email & onboarding workspace nyata.
+- Membocorkan nama staf teknis beserta persentase beban kerja internal di portal pelaporan publik `/lapor`.
+- Allowing concurrent workspaces to collide on shared mutable records.
 - Using any pre-made UI/admin template or website builder (strictly prohibited by Techcomfest Rulebook).
 - Letting AI silently reject or reassign work with no transparent probability trail or manual override.
 
@@ -67,62 +69,62 @@ Online-service companies and startups run cross-functional teams—IT/Engineerin
 
 ---
 
-## 5. Auth Scope, RBAC & Demo Isolation
+## 5. Auth Scope, Email Registration & Multi-Workspace Isolation
 
-### 5.1 Two Clean Operating Modes (Same Core Engine)
-1. **Isolated Demo Sandbox (Default Judge Entry via `/`):**
-   - Clicking **"Masuk Control Room Demo"** creates/resumes a session-scoped workspace (`session('active_workspace_id')`) cloned lazily from a canonical seeded template (`demo_template = true`) with a unique `slug` (e.g., `demo-a8f3`) and `is_demo = true`.
-   - Old non-template demo clones older than 24h are pruned opportunistically so concurrent judges never collide and stale rows do not accumulate.
-   - Inside a `is_demo = true` workspace, RBAC restrictions are relaxed so a judge can freely test `/control-room` (including Chaos Simulator & Manual Override), `/cs-desk`, `/workspace` (via 1-click Member Switcher), `/audit`, `/settings`, and `/lapor` without login loops.
-2. **Single-Company Authenticated Mode (1 Pre-Seeded Primary Workspace):**
-   - Standard Laravel session login at `/login` (no public multi-tenant registration). One primary company workspace (`is_demo = false`, `demo_template = false`, e.g. slug `nusashop`) holds the real company team.
-   - All internal routes (`/control-room`, `/cs-desk`, `/workspace`, `/audit`, `/settings`) read `session('active_workspace_id')` (resolved from demo session or the authenticated user's company workspace — no `{slug}` prefix needed on internal pages).
-   - **RBAC Boundaries when Authenticated (`users.role`):**
-     - `lead`: full access to `/control-room` (Manual Override, Digest release, `ESCALATE_LEAD` resolution), `/cs-desk`, `/workspace` (own linked member if any), `/audit`, `/settings` (team config, member CRUD + creating/linking `users` accounts to `members.user_id`), and `/lapor`.
-     - `cs`: full access to `/cs-desk` and `/lapor`; read-only access to `/control-room` telemetry/feed and `/audit`; access to `/workspace` if linked to a `member`. Blocked from `Manual Override` and `/settings`.
-     - `member`: full execution access on `/workspace` for their own linked `members` record (Start/Deep Focus, Escalate, Complete); read-only access to `/control-room` and `/audit`; access to `/lapor`. Blocked from `/cs-desk`, `Manual Override`, and `/settings`.
+### 5.1 Real Production Onboarding & Auth (No Demo Prototype)
+1. **Email Workspace Registration (`/register` → `/onboarding`):**
+   - Pendaftar mengisi **Nama Lengkap, Nama Perusahaan, Email Kerja, dan Kata Sandi**. Sistem langsung membuat `User` (`role = 'lead'`), membuat `Workspace` baru (`owner_user_id = user->id`, `is_demo = false`), mendaftarkan owner sebagai anggota pertama, dan langsung login tanpa verifikasi OTP.
+   - Setelah daftar, user langsung masuk ke **`/onboarding`** (tanpa dummy data awal) untuk menambah anggota tim pertama (Nama, Email Login, Divisi, Jabatan, Skill Tags, Status Standby) dan menyalin link publik `/lapor/{slug}`.
+2. **Role-Based Company Login (`/login`):**
+   - Team Lead (`lead`), CS (`cs`), maupun anggota (`member`) yang akunnya didaftarkan oleh Lead melalui `/onboarding` atau `/settings` masuk melalui `/login` menggunakan email & password mereka.
+   - `ResolveWorkspace` otomatis menautkan `session('active_workspace_id')` dari `Workspace::where('owner_user_id', $user->id)` atau `Member::where('user_id', $user->id)->first()?->workspace_id`.
+   - **RBAC Boundaries (`users.role`):**
+     - `lead`: full access to `/onboarding`, `/control-room` (Manual Override, Digest release, `ESCALATE_LEAD` resolution), `/cs-desk`, `/workspace` (own linked member if any), `/audit`, `/settings` (team config, member CRUD + creating/linking `users` accounts to `members.user_id`), and `/lapor/{slug}`.
+     - `cs`: full access to `/cs-desk` and `/lapor/{slug}`; read-only access to `/control-room` telemetry/feed and `/audit`; access to `/workspace` if linked to a `member`. Blocked from `Manual Override` and `/settings`.
+     - `member`: full execution access on `/workspace` for their own linked `members` record (Start/Deep Focus, Escalate, Complete + Cooldown 30m); read-only access to `/control-room` and `/audit`; access to `/lapor/{slug}`. Blocked from `/cs-desk`, `Manual Override`, and `/settings`.
 
 ---
 
-## 6. Page Mapping & End-to-End Flows (6 Core Pages)
+## 6. Page Mapping & End-to-End Flows (8 Core Pages)
 
-1. **`/` — Landing & Instant Demo Entry**
-   - Value proposition + live problem/solution overview + 1-click **"Masuk Control Room Demo"** (opens isolated Demo Sandbox) + **"Masuk Workspace Perusahaan"** (`/login` with demo role quick-fill helper only when in dev/demo if desired, or clean login).
+1. **`/` — Landing & Product Overview**
+   - Value proposition Apple-style + preview arsitektur Jev Gatekeeper + ringkasan alur 3 langkah + CTA **Buat Workspace Tim (Email)** (`/register`) & **Masuk ke Akun** (`/login`).
 
-2. **`/lapor` (and `/lapor/{slug}`) — Laman Pelaporan Perusahaan (Customer Portal)**
-   - `{slug}` is optional: resolves workspace by slug (for direct shared links & external demos) or falls back to current active workspace / primary company workspace.
-   - Public form: `ticket_type` (`bug`, `incident`, `revision`, `complaint`, `request`), `title`, `description`, `reporter_name`, `reporter_contact`, optional `parent_tracking_code` (links `parent_ticket_id` when submitting a revision!).
-   - **Immediate Jev Routing (2A):** Submission creates the ticket, logs `created`, and **immediately** invokes `JevDecisionService` + `CircuitBreakerEngine` so customers get a `tracking_code` (e.g., `WAF-1042`) and accurate live status right away.
-   - **Live Status Tracker:** Displays reporter-safe statuses (`Diterima`, `Dijadwalkan ke Antrean Aman`, `Menunggu Prioritas Team Lead`, `Sedang Ditangani`, `Selesai`).
+2. **`/register`, `/login`, & `/onboarding` — Daftar Email, Login & Setup Anggota Tim**
+   - `/register`: Daftar langsung dengan Nama, Nama Perusahaan, Email Kerja, dan Kata Sandi → langsung aktif sebagai Team Lead dan diarahkan ke `/onboarding`.
+   - `/login`: Masuk dengan Email & Kata Sandi untuk Lead, CS, atau Anggota Tim → otomatis masuk ke halaman sesuai peran.
+   - `/onboarding`: Penambahan anggota tim pertama (Nama, Email Login, Divisi, Jabatan, Skill, Standby) tanpa dummy data + salin link portal `/lapor/{slug}`.
 
-3. **`/cs-desk` — Meja Eskalasi Customer Service**
-   - Dedicated desk for CS agents receiving reports via phone, WhatsApp, or social DM:
-     - Quick **"Catat Laporan Kanal CS"** form creating a ticket in `status = cs_triage`.
-     - Two actions on `cs_triage` tickets: **"Selesaikan di CS (Tier-1)"** (`status = cs_resolved`, no disruption to ops/dev) or **"Eskalasi ke WafGuard"** (adds `cs_notes` and invokes `JevDecisionService` + `CircuitBreakerEngine`).
-     - Secondary read-only tab/feed showing recent `/lapor` portal tickets and their tracking codes so CS can answer customer follow-ups.
+3. **`/lapor/{slug?}` — Portal Pelaporan Publik (Customer & Reporter Portal)**
+   - `{slug}` mengarahkan ke workspace perusahaan terkait (tampilan bersih khusus pelapor tanpa menu navigasi internal/admin dan tanpa membocorkan nama/persentase beban pribadi staf).
+   - Public form: `ticket_type`, `title`, `description`, `reporter_name`, `reporter_contact`, optional `parent_tracking_code`.
+   - **Immediate Jev Routing:** Submission langsung dievaluasi `JevDecisionService` + `CircuitBreakerEngine`, menghasilkan `tracking_code` (`WAF-xxxx`) dan menampilkan status pelapor (*Diterima*, *Dijadwalkan ke Antrean Aman*, *Sedang Ditangani*, *Selesai*).
 
-4. **`/control-room` — Team Control Room ★ (Hero Telemetry View)**
+4. **`/cs-desk` — Meja Eskalasi & Pemantauan CS**
+   - Dua tab terpisah yang jelas:
+     - **Triage Baru (`cs_triage`):** Laporan dari telepon/chat/WA yang belum masuk Jev → CS memilih **Selesaikan di CS (Tier-1)** (`cs_resolved`) atau **Eskalasi ke WafGuard** (mengirim ke Jev AI).
+     - **Dipantau Jev / Standby:** Tiket portal seperti `THROTTLE` / `REROUTE` yang sudah disaring Jev ke Standby (`Budi`), sehingga CS memantau progres untuk menjawab pelanggan atau meminta eskalasi ke Lead bila mendesak.
+
+5. **`/control-room` — Team Control Room ★ (Hero Telemetry View)**
    - **Live Circuit Telemetry Grid:** Cards for all members across `IT`, `CS`, `Operations`, `Finance`, and `Creative` displaying skills, WIP count, `active_load_pct` (0–100%), active status (`Available`, `Deep Focus`, `Cooldown`, `After-Hours`), and Circuit State (`CLOSED` Green, `HALF-OPEN` Amber, `OPEN` Red).
    - **Live Decision Stream:** Real-time feed of tickets evaluated with Jev probabilities (`critical_blocker_prob`, `recovery_violation_prob`, `cognitive_impact_score`, `sticky_revision_prob`, `confidence`), action badge (`ALLOW`, `THROTTLE`, `REROUTE`, `TRIP_CIRCUIT`, `ESCALATE_LEAD`), `decision_source` (`jev`/`fallback`), and target/protected members.
-   - **Chaos Simulator Bar (Demo Workspaces):**
-     - **Simulated Clock Toggle** persisted on `workspaces.simulated_clock` (`Realtime Clock` | `Jam Kerja 10:30` | `Jam Istirahat 22:30`) so judges and stateless webhooks behave deterministically regardless of real wall-clock time.
-     - 4 1-click scenarios: (1) *Malam 22:30: Bug Kritis + Revisi Palsu "Urgent"*, (2) *Jam Kerja 10:30: Bug Baru Saat Senior Deep Focus*, (3) *Revisi Besar Saat Pemilik Overload (`OPEN`)*, (4) *Komplain Lintas Divisi (CS → Ops/Finance)*.
+   - **Simulated Clock Control (Opsional untuk Pengujian / Webhook Deterministik):**
+     - **Simulated Clock Toggle** persisted on `workspaces.simulated_clock` (`Realtime Clock` | `Jam Kerja 10:30` | `Jam Istirahat 22:30`) agar pengujian shift kerja/jam istirahat dan webhook stateless berjalan deterministik.
    - **Digest & Escalation Drawer:**
-     - View `queued_digest` and `parked_circuit` tickets with 1-click **"Release Digest Now"** (re-evaluates each ticket against current daytime telemetry via Jev + Circuit Breaker).
+     - View `queued_digest` and `parked_circuit` tickets with 1-click **"Rilis Digest"** (re-evaluates each ticket against current daytime telemetry via Jev + Circuit Breaker).
      - View `escalated_lead` critical blockers with Lead actions: **Force Assign (`Manual Override`)**, **Self-Assign**, or **Defer to Digest**.
    - **Manual Override Modal:** Reassign or change status on any active ticket with mandatory `override_reason`.
-   - **Reset Demo State** button (in demo workspaces) restoring clean cloned template state.
 
-5. **`/workspace` — Employee Focus Workspace**
-   - In demo mode: 1-click **Member Switcher** across seeded employees. In authenticated mode: locked to logged-in user's linked `member` (with friendly prompt if `lead`/`cs` user has no linked member).
+6. **`/workspace` — Employee Focus Workspace**
+   - Terkunci ke record `member` yang tertaut dengan akun yang sedang login (serta tampilan informasi bila akun `lead`/`cs` belum ditautkan ke `member`, dengan opsi tambah/kelola akun di `/settings`).
    - **Active Queue (`assigned` / `in_progress`):**
      - **"Mulai Kerjakan"**: moves ticket to `in_progress`, sets `started_at`, sets `deep_focus_until = now + 45m`, adds `+15%` focus buffer.
-     - **"Minta Bantuan / Escalate"**: finds lowest-load healthy (`CLOSED`) matching peer to assist/reassign (or raises `escalated_lead` if none healthy).
+     - **"Minta Bantuan Rekan / Escalate"**: finds lowest-load healthy (`CLOSED`) matching peer to assist/reassign (or raises `escalated_lead` if none healthy).
      - **"Tandai Selesai"**: records `resolution_note`, sets `resolved` + `resolved_at`, clears `deep_focus_until` if no other `in_progress` ticket, and sets `cooldown_until = now + workspace.cooldown_minutes` when `cognitive_weight >= 4` or worked after-hours.
-   - **Next-Break Queue (`queued_break`):** Light sticky revisions queued gently during active `Deep Focus`, with **"Akhiri Fokus & Ambil Antrean Jeda"** button.
+   - **Next-Break Queue (`queued_break`) & Fase Cooldown Pemulihan:** Light sticky revisions queued gently during active `Deep Focus`, with **"Akhiri Fokus & Ambil Antrean Jeda"** and status visual **Fase Cooldown Pemulihan (30 Mnt)** saat pemulihan aktif.
    - **Protection Shield Log:** Displays concrete count (`protected_count`) and items held (`THROTTLE` / `TRIP_CIRCUIT`) or `REROUTE`d away to safeguard this employee's focus and recovery.
 
-6. **`/audit` & `/settings` — Decision Audit Trail, Wellbeing Analytics & Config**
+7. **`/audit` & `/settings` — Decision Audit Trail, Wellbeing Analytics & Config**
    - **`/audit`:** Filterable table (`action`, `decision_source`, `department`, `overridden`) with expandable `state_snapshot` + `raw_response` JSON inspection, plus SDG 3 Wellbeing KPIs (After-Hours Interruptions Prevented, Tasks Balanced via `REROUTE`, Burnout Trips Prevented, Load Balance Variance).
    - **`/settings`:**
      - Edit `work_start`, `work_end`, `amber_threshold`, `red_threshold`, `cooldown_minutes`.

@@ -6,6 +6,7 @@ use App\Enums\TicketSource;
 use App\Enums\TicketStatus;
 use App\Enums\TicketType;
 use App\Models\Ticket;
+use App\Models\Workspace;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -17,6 +18,7 @@ class TicketFactory extends Factory
     public function definition(): array
     {
         return [
+            'workspace_id' => Workspace::factory(),
             'tracking_code' => 'WAF-' . Str::upper(Str::random(4)),
             'source' => TicketSource::CUSTOMER_PORTAL,
             'ticket_type' => TicketType::BUG,

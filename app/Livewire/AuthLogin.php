@@ -1,11 +1,32 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * INSTRUKSI WIBI (Branch: feat/frontend-ui)
  * ---------------------------------------------------------------------------
- * Buat Livewire Full-Page Component: App\Livewire\AuthLogin
- * - Route: /login
- * - Form email & password menuju AuthController / Livewire login action untuk
- *   masuk ke workspace perusahaan default (nusashop), plus info akun demo peran (Lead/CS/Member)
- *   dan tombol kembali ke Demo Sandbox tanpa login.
+ * Livewire Full-Page Component: App\Livewire\AuthLogin
+ * Sesuai 02b - Daftar & Masuk (/register & /login) di UIUXWAFGUARD.figcraft.
  */
+
+namespace App\Livewire;
+
+use App\Livewire\Concerns\HandlesWorkspaceAuth;
+use Illuminate\Contracts\View\View;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+#[Layout('layouts::app')]
+#[Title('Masuk ke Workspace — WafGuard')]
+class AuthLogin extends Component
+{
+    use HandlesWorkspaceAuth;
+
+    public function render(): View
+    {
+        return view('livewire.auth-login', [
+            'primaryMode' => 'login',
+        ]);
+    }
+}
