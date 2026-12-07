@@ -1,11 +1,10 @@
 <?php
 
-/*
- * INSTRUKSI ATNAN (Branch: feat/backend-engine)
- * ---------------------------------------------------------------------------
- * File route khusus action POST Auth & Workspace (terpisah dari routes/web.php milik Wibi
- * agar Atnan dan Wibi tidak pernah bentrok di file route yang sama):
- * - POST /register   -> [AuthController::class, 'register'] (name: auth.register.submit)
- * - POST /login      -> [AuthController::class, 'login'] (name: auth.login.submit)
- * - POST /logout     -> [AuthController::class, 'logout'] (name: auth.logout)
- */
+use App\Http\Controllers\AuthController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('actions')->group(function (): void {
+    Route::post('/register', [AuthController::class, 'register'])->name('auth.register.submit');
+    Route::post('/login', [AuthController::class, 'login'])->name('auth.login.submit');
+    Route::post('/logout', [AuthController::class, 'logout'])->name('auth.logout');
+});
