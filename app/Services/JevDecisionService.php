@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class JevDecisionService
@@ -50,37 +51,66 @@ class JevDecisionService
                 ->timeout($timeoutSec)
                 ->post($endpoint, [
                     'model' => $model,
-                    'state' => [
-                        'ticket' => [
-                            'title' => $ticket->title,
-                            'description' => $ticket->description,
-                            'type' => $ticket->ticket_type->value,
-                            'parent_ticket_owner_id' => $ticket->parentTicket?->assigned_member_id,
-                        ],
-                        'clock' => [
-                            'effective_time' => $at->format('H:i'),
-                            'within_work_hours' => $withinWorkHours,
-                            'work_start' => $workspace->work_start,
-                            'work_end' => $workspace->work_end,
-                        ],
-                        'members' => $snapshot['members'],
-                    ],
+                    'state' => $this->formatStateText($workspace, $ticket, $members, $at, $withinWorkHours),
                     'questions' => $this->buildQuestions($members),
                 ]);
 
             if (! $response->successful()) {
+                Log::warning('Jev System One request unsuccessful; falling back cleanly.', [
+                    'status' => $response->status(),
+                ]);
+
                 return $this->fallback->evaluate($workspace, $ticket, $members, $at, $withinWorkHours);
             }
 
             $json = $response->json();
             if (! is_array($json) || ! isset($json['answers']) || ! is_array($json['answers'])) {
+                Log::warning('Jev System One response missing answers payload; falling back cleanly.');
+
                 return $this->fallback->evaluate($workspace, $ticket, $members, $at, $withinWorkHours);
             }
 
             return $this->parseAnswers($json['answers'], $json, $snapshot, $members);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            Log::warning('Jev System One exception; falling back cleanly.', [
+                'error' => $e->getMessage(),
+            ]);
+
             return $this->fallback->evaluate($workspace, $ticket, $members, $at, $withinWorkHours);
         }
+    }
+
+    /**
+     * @param  Collection<int, Member>  $members
+     */
+    private function formatStateText(
+        Workspace $workspace,
+        Ticket $ticket,
+        Collection $members,
+        CarbonInterface $at,
+        bool $withinWorkHours,
+    ): string {
+        $memberLines = $members->map(function (Member $member): string {
+            $skills = implode(', ', $member->skills ?? []);
+            $standby = $member->is_standby ? 'standby=yes' : 'standby=no';
+            $focus = $member->deep_focus_until?->isFuture() ? 'deep_focus=active' : 'deep_focus=no';
+
+            return "- member_{$member->id} ({$member->name}): dept={$member->department->value}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
+        })->implode("\n");
+
+        $workStatus = $withinWorkHours ? 'inside work hours' : 'after-hours / recovery period';
+        $parentOwner = $ticket->parentTicket?->assigned_member_id
+            ? "member_{$ticket->parentTicket->assigned_member_id}"
+            : 'none';
+
+        return implode("\n", [
+            "Workspace: {$workspace->name} ({$workspace->slug})",
+            "Clock: {$at->format('H:i')} ({$workStatus}; work hours {$workspace->work_start}-{$workspace->work_end})",
+            "Ticket Type: {$ticket->ticket_type->value} | Parent Owner: {$parentOwner}",
+            "Ticket Title: {$ticket->title}",
+            "Ticket Description: {$ticket->description}",
+            "Candidate Members:\n{$memberLines}",
+        ]);
     }
 
     private function isWithinWorkspaceHours(Workspace $workspace, CarbonInterface $at): bool
@@ -109,29 +139,42 @@ class JevDecisionService
         return [
             'is_critical_blocker' => [
                 'type' => 'noul',
-                'prompt' => 'Probability this request is a real production outage, payment failure, or VIP blocker.',
+                'instructions' => 'Is this request a real production outage, payment failure, or VIP blocker requiring urgent action?',
+                'criteria' => [
+                    'true' => 'Mentions production outage, payment/checkout failure, 500/504 error, or urgent VIP blocker',
+                    'false' => 'Cosmetic change, non-critical UI/copy revision, routine inquiry, or scheduled report',
+                ],
             ],
             'violates_recovery_boundary' => [
                 'type' => 'noul',
-                'prompt' => 'Probability that routing this immediately violates employee after-hours recovery or deep focus.',
+                'instructions' => 'Would routing this task immediately disrupt after-hours employee recovery or active deep focus?',
+                'criteria' => [
+                    'true' => 'Arrives during after-hours / recovery period or targets a member currently in deep focus',
+                    'false' => 'Arrives during normal work hours for an available member',
+                ],
             ],
             'is_sticky_revision' => [
                 'type' => 'noul',
-                'prompt' => 'Probability this is a lightweight follow-up revision belonging to the parent ticket owner.',
+                'instructions' => 'Is this a lightweight follow-up revision best handled by the parent ticket owner?',
+                'criteria' => [
+                    'true' => 'Follow-up tweak or minor revision tied to a parent ticket',
+                    'false' => 'Standalone incident, bug, or new unrelated request',
+                ],
             ],
             'cognitive_load_impact' => [
                 'type' => 'score',
-                'prompt' => 'Cognitive complexity impact from 0 (trivial cosmetic) to 4 (major architecture/outage).',
+                'instructions' => 'Rate cognitive complexity impact from trivial cosmetic change (lowest) to major production outage (highest).',
                 'criteria' => [
-                    '0' => 'Trivial cosmetic edit',
-                    '1' => 'Minor isolated change',
-                    '2' => 'Standard operational task',
-                    '3' => 'Complex debugging or cross-team coordination',
-                    '4' => 'High-stress critical outage or major overhaul',
+                    'Trivial cosmetic edit',
+                    'Minor isolated change',
+                    'Standard operational task',
+                    'Complex debugging or cross-team coordination',
+                    'High-stress critical outage or major overhaul',
                 ],
             ],
             'recommended_domain' => [
                 'type' => 'choice',
+                'instructions' => 'Which company division should handle this request?',
                 'criteria' => [
                     'IT' => 'Engineering, backend, database, server, payment technical issue',
                     'CS' => 'Customer service inquiry, order complaint, voucher',
@@ -142,6 +185,7 @@ class JevDecisionService
             ],
             'recommended_action' => [
                 'type' => 'choice',
+                'instructions' => 'Which circuit-breaker routing action best protects team capacity while handling urgency?',
                 'criteria' => [
                     'allow' => 'Assign immediately to preferred member',
                     'throttle_to_digest' => 'Defer non-critical request to morning digest',
@@ -151,6 +195,7 @@ class JevDecisionService
             ],
             'selected_member_id' => [
                 'type' => 'choice',
+                'instructions' => 'Which candidate member is the best match by skills, division, and current load?',
                 'criteria' => $memberCriteria,
             ],
         ];

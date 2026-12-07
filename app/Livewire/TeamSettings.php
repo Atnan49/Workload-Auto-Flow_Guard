@@ -284,8 +284,8 @@ class TeamSettings extends Component
             ->orderBy('id')
             ->get();
 
-        $jevKeyConfigured = filled(config('services.jev.key') ?? env('JEV_API_KEY'));
-        $jevProvider = (string) (config('services.jev.provider') ?? env('JEV_PROVIDER', 'typesafe'));
+        $jevKeyConfigured = filled(config('services.jev.api_key'));
+        $jevProvider = (string) config('services.jev.provider', 'typesafe');
         $jevBadgeLabel = match (true) {
             $jevKeyConfigured && $jevProvider === 'openrouter' => 'OpenRouter Live',
             $jevKeyConfigured => 'TypeSafe Jev Live',

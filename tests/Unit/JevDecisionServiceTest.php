@@ -80,6 +80,16 @@ class JevDecisionServiceTest extends TestCase
         $this->assertSame('allow', $result->recommendedAction);
         $this->assertSame($member->id, $result->selectedMemberId);
         $this->assertEqualsWithDelta(0.863, $result->confidence, 0.001);
+
+        Http::assertSent(function ($request): bool {
+            $data = $request->data();
+
+            return is_string($data['state'] ?? null)
+                && isset($data['questions']['is_critical_blocker']['instructions'])
+                && isset($data['questions']['is_critical_blocker']['criteria']['true'])
+                && isset($data['questions']['cognitive_load_impact']['instructions'])
+                && array_is_list($data['questions']['cognitive_load_impact']['criteria'] ?? []);
+        });
     }
 
     public function test_falls_back_cleanly_on_http_error_or_missing_api_key(): void
