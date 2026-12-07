@@ -29,16 +29,10 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
             }
         } elseif ($routeName === 'portal' && request()->route('slug')) {
             $activeWorkspace = \App\Models\Workspace::where('slug', request()->route('slug'))->first();
-        } elseif (session()->has('active_workspace_id')) {
-            $activeWorkspace = \App\Models\Workspace::where('id', session('active_workspace_id'))
-                ->where('is_demo', true)
-                ->first();
         }
     }
 
-    $isDemo = (bool) ($activeWorkspace?->is_demo ?? false);
     $tenantName = $activeWorkspace?->name ?? 'WafGuard';
-    $simClock = $activeWorkspace?->simulated_clock;
     $standbyCount = ($activeWorkspace && \Illuminate\Support\Facades\Schema::hasTable('members'))
         ? \App\Models\Member::where('workspace_id', $activeWorkspace->id)->where('is_standby', true)->count()
         : 0;
@@ -46,24 +40,24 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
     $isLanding = $routeName === 'home';
     $isAuthPage = in_array($routeName, ['login', 'register'], true);
     $isOnboarding = $routeName === 'onboarding';
-    $isGuestPortal = $routeName === 'portal' && ! $user && ! $isDemo;
+    $isGuestPortal = $routeName === 'portal' && ! $user;
 
     $userRoleLabel = match ($user?->role?->value) {
         'lead' => 'Lead',
         'cs' => 'CS',
         'member' => 'Anggota',
-        default => $isDemo ? 'Demo Lead' : 'Tamu',
+        default => 'Tamu',
     };
-    $userDisplay = $user ? "{$user->name} | {$userRoleLabel}" : ($isDemo ? 'Dina | Demo Lead' : 'Masuk Tim');
-    $userInitial = mb_strtoupper(mb_substr($user?->name ?? 'D', 0, 1));
+    $userDisplay = $user ? "{$user->name} | {$userRoleLabel}" : 'Masuk Tim';
+    $userInitial = mb_strtoupper(mb_substr($user?->name ?? 'W', 0, 1));
 
     $navItems = [
         ['route' => 'control-room', 'label' => 'Control Room', 'short' => 'Control', 'visible' => true],
         ['route' => 'portal', 'label' => 'Portal Lapor', 'short' => 'Lapor', 'visible' => true, 'params' => $activeWorkspace ? ['slug' => $activeWorkspace->slug] : []],
-        ['route' => 'cs-desk', 'label' => 'Meja CS', 'short' => 'Meja CS', 'visible' => $isDemo || ! $user || in_array($user->role?->value, ['lead', 'cs'], true)],
+        ['route' => 'cs-desk', 'label' => 'Meja CS', 'short' => 'Meja CS', 'visible' => $user && in_array($user->role?->value, ['lead', 'cs'], true)],
         ['route' => 'workspace', 'label' => 'Workspace', 'short' => 'Focus', 'visible' => true],
         ['route' => 'audit', 'label' => 'Audit', 'short' => 'Audit', 'visible' => true],
-        ['route' => 'settings', 'label' => 'Pengaturan', 'short' => 'Atur', 'visible' => $isDemo || ! $user || $user->role?->value === 'lead'],
+        ['route' => 'settings', 'label' => 'Pengaturan', 'short' => 'Atur', 'visible' => $user && $user->role?->value === 'lead'],
     ];
 @endphp
 <!DOCTYPE html>
@@ -145,7 +139,7 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                             class="hidden sm:inline-flex items-center rounded px-2.5 py-1 text-[11px] font-semibold truncate max-w-[160px]"
                             style="background-color: var(--wg-subtle); color: var(--wg-text-secondary);"
                         >
-                            {{ $isDemo ? 'Demo Sandbox' : $tenantName }}
+                            {{ $tenantName }}
                         </span>
                     @endif
                 </div>
@@ -205,19 +199,13 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                             Portal Pelapor &gt;
                         </a>
                     @else
-                        {{-- Simulated Clock / Mode Pill --}}
+                        {{-- Standby / Guard Mode Pill --}}
                         @if(! $isOnboarding && ! $isGuestPortal)
                             <div
                                 class="hidden xl:inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold"
-                                style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); color: {{ $simClock ? 'var(--wg-amber)' : 'var(--wg-closed)' }};"
+                                style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); color: var(--wg-closed);"
                             >
-                                @if($simClock)
-                                    <span>Simulasi {{ $simClock }} WIB</span>
-                                @elseif($standbyCount > 0)
-                                    <span>Standby Aktif</span>
-                                @else
-                                    <span>{{ $isDemo ? 'Mode Demo' : 'Live Guard' }}</span>
-                                @endif
+                                <span>{{ $standbyCount > 0 ? 'Standby Aktif' : 'Live Guard' }}</span>
                             </div>
                         @elseif($isGuestPortal)
                             <span
@@ -249,7 +237,7 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         </div>
 
                         {{-- User Chip / Auth Menu --}}
-                        @if($user || $isDemo)
+                        @if($user)
                             <div x-data="{ open: false }" class="relative">
                                 <button
                                     type="button"
@@ -274,7 +262,6 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                                 >
                                     <div class="px-3 py-2 text-[11px] border-b" style="border-color: var(--wg-border); color: var(--wg-text-secondary);">
                                         Workspace: <strong style="color: var(--wg-text-primary);">{{ $tenantName }}</strong>
-                                        <div class="mt-0.5">{{ $isDemo ? 'Sandbox Demo Interaktif' : 'Company Live Mode' }}</div>
                                     </div>
                                     <a href="{{ route('portal', $activeWorkspace ? ['slug' => $activeWorkspace->slug] : []) }}" wire:navigate class="mt-1 block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-text-primary);">
                                         Portal Pelaporan
@@ -285,7 +272,7 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                                         </a>
                                     @endif
                                     <a href="{{ route('login') }}" wire:navigate class="block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-text-primary);">
-                                        {{ $user ? 'Ganti Akun' : 'Masuk Akun Perusahaan' }}
+                                        Ganti Akun
                                     </a>
                                     @if($user)
                                         <form method="POST" action="{{ \Illuminate\Support\Facades\Route::has('auth.logout') ? route('auth.logout') : route('logout.post') }}">

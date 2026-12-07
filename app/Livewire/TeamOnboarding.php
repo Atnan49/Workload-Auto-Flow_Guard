@@ -35,7 +35,7 @@ class TeamOnboarding extends Component
 
     public string $memberEmail = '';
 
-    public string $memberPassword = 'password123';
+    public string $memberPassword = '';
 
     public string $department = 'IT';
 
@@ -101,8 +101,7 @@ class TeamOnboarding extends Component
         });
 
         $this->flashMessage = "Anggota {$validated['memberName']} dan akun login ({$validated['memberEmail']}) berhasil ditambahkan.";
-        $this->reset(['memberName', 'memberEmail', 'roleTitle', 'skillsInput', 'isStandby']);
-        $this->memberPassword = 'password123';
+        $this->reset(['memberName', 'memberEmail', 'memberPassword', 'roleTitle', 'skillsInput', 'isStandby']);
     }
 
     public function finishOnboarding(): void

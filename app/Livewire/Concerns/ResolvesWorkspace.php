@@ -49,27 +49,12 @@ trait ResolvesWorkspace
             }
         }
 
-        // Only allow unauthenticated session access when explicitly bound to an is_demo workspace (e.g., sandbox/tests).
-        if (session()->has('active_workspace_id')) {
-            $demoSession = Workspace::where('id', session('active_workspace_id'))
-                ->where('is_demo', true)
-                ->first();
-
-            if ($demoSession) {
-                return $demoSession;
-            }
-        }
-
         abort(401, 'Silakan masuk terlebih dahulu untuk mengakses workspace.');
     }
 
     protected function requireAuthorizedWorkspace(UserRole ...$roles): ?Workspace
     {
-        $user = Auth::user();
-        $hasDemoSession = session()->has('active_workspace_id')
-            && Workspace::where('id', session('active_workspace_id'))->where('is_demo', true)->exists();
-
-        if (! $user && ! $hasDemoSession) {
+        if (! Auth::check()) {
             $this->redirectRoute('login', navigate: true);
 
             return null;
@@ -91,10 +76,6 @@ trait ResolvesWorkspace
         }
 
         $user = Auth::user();
-
-        if ($workspace->is_demo && ! $user) {
-            return true;
-        }
 
         if (! $user) {
             return false;

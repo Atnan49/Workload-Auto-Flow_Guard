@@ -25,7 +25,7 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                         <input
                             type="text"
                             wire:model="name"
-                            placeholder="Dina Pratama"
+                            placeholder="Nama lengkap Anda"
                             class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
                             style="color: var(--wg-text-primary);"
                             required
@@ -40,7 +40,7 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                         <input
                             type="text"
                             wire:model="companyName"
-                            placeholder="NusaShop"
+                            placeholder="PT Contoh Indonesia"
                             class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
                             style="color: var(--wg-text-primary);"
                             required
@@ -56,7 +56,7 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                     <input
                         type="email"
                         wire:model="email"
-                        placeholder="dina@nusashop.id"
+                        placeholder="nama@perusahaan.com"
                         class="mt-1 w-full bg-transparent text-[13px] font-semibold focus:outline-none"
                         style="color: var(--wg-text-primary);"
                         required
@@ -125,7 +125,7 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                     <input
                         type="email"
                         wire:model="loginEmail"
-                        placeholder="lead@nusashop.test"
+                        placeholder="nama@perusahaan.com"
                         class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
                         style="color: var(--wg-text-primary);"
                         required
@@ -172,26 +172,6 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                 </div>
                 <div class="text-[13px] font-medium" style="color: var(--wg-text-primary);">
                     Lead -&gt; Control Room | CS -&gt; Meja Triage | Anggota -&gt; Workspace Fokus Pribadi
-                </div>
-            </div>
-
-            {{-- Akun Demo NusaShop & Sandbox Shortcut --}}
-            <div class="wg-inset p-3.5 space-y-2.5">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-semibold uppercase tracking-wide" style="color: var(--wg-text-secondary);">
-                        Akun Simulasi NusaShop (Password: <code class="font-mono">password</code>)
-                    </span>
-                </div>
-                <div class="grid grid-cols-3 gap-2">
-                    <button type="button" wire:click="fillDemoCredentials('lead@nusashop.test')" class="wg-btn-secondary !py-1.5 !px-2 !text-[11px]">
-                        Lead (Dina)
-                    </button>
-                    <button type="button" wire:click="fillDemoCredentials('cs@nusashop.test')" class="wg-btn-secondary !py-1.5 !px-2 !text-[11px]">
-                        CS Admin
-                    </button>
-                    <button type="button" wire:click="fillDemoCredentials('budi@nusashop.test')" class="wg-btn-secondary !py-1.5 !px-2 !text-[11px]">
-                        Budi (IT)
-                    </button>
                 </div>
             </div>
         </div>

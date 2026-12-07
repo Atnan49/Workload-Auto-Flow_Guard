@@ -32,8 +32,43 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau % beban internal ke pe
         </div>
     @endif
 
-    {{-- Split Workspace --}}
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+    @if(! $workspace)
+        <div class="mx-auto max-w-xl py-8">
+            <div class="wg-panel p-6 sm:p-8 space-y-4">
+                <div>
+                    <h2 class="text-lg font-semibold" style="color: var(--wg-text-primary);">
+                        Masukkan Slug Portal Perusahaan
+                    </h2>
+                    <p class="mt-1 text-[13px]" style="color: var(--wg-text-secondary);">
+                        Buka tautan pelaporan resmi perusahaan Anda (contoh: <span class="font-mono">/lapor/nama-perusahaan</span>).
+                    </p>
+                </div>
+
+                <form wire:submit="openPortalBySlug" class="space-y-3">
+                    <div class="wg-inset p-3.5">
+                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
+                            SLUG PERUSAHAAN
+                        </label>
+                        <input
+                            type="text"
+                            wire:model="portalSlugInput"
+                            placeholder="nama-perusahaan"
+                            class="mt-1 w-full bg-transparent font-mono text-[13px] font-semibold focus:outline-none"
+                            style="color: var(--wg-text-primary);"
+                            required
+                        >
+                        @error('portalSlugInput') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                    </div>
+
+                    <button type="submit" class="wg-btn-primary w-full py-2.5">
+                        Buka Portal Perusahaan &gt;
+                    </button>
+                </form>
+            </div>
+        </div>
+    @else
+        {{-- Split Workspace --}}
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {{-- Left Column: Form Buat Laporan Baru --}}
         <div class="wg-panel p-6 space-y-5 lg:col-span-7">
             <div class="flex items-center justify-between gap-3">
@@ -328,4 +363,5 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau % beban internal ke pe
             @endif
         </div>
     </div>
+    @endif
 </div>

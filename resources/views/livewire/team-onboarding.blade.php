@@ -32,7 +32,7 @@ Tampilan halaman `/onboarding` sesuai 02c - Onboarding Tim di UIUXWAFGUARD.figcr
                         <input
                             type="text"
                             wire:model="memberName"
-                            placeholder="Andi Wijaya"
+                            placeholder="Nama lengkap anggota"
                             class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
                             style="color: var(--wg-text-primary);"
                             required
@@ -47,7 +47,7 @@ Tampilan halaman `/onboarding` sesuai 02c - Onboarding Tim di UIUXWAFGUARD.figcr
                         <input
                             type="email"
                             wire:model="memberEmail"
-                            placeholder="andi@nusashop.id"
+                            placeholder="nama@perusahaan.com"
                             class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
                             style="color: var(--wg-text-primary);"
                             required
@@ -109,8 +109,9 @@ Tampilan halaman `/onboarding` sesuai 02c - Onboarding Tim di UIUXWAFGUARD.figcr
                             KATA SANDI AWAL ANGGOTA
                         </label>
                         <input
-                            type="text"
+                            type="password"
                             wire:model="memberPassword"
+                            placeholder="Minimal 8 karakter"
                             class="mt-1 w-full bg-transparent font-mono text-[13px] font-medium focus:outline-none"
                             style="color: var(--wg-text-primary);"
                             required

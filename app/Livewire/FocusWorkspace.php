@@ -48,11 +48,8 @@ class FocusWorkspace extends Component
         }
 
         $user = Auth::user();
-        if (! $workspace->is_demo && $user?->member) {
-            $this->selectedMemberId = $user->member->id;
-        } else {
-            $this->selectedMemberId = Member::where('workspace_id', $workspace->id)->orderBy('id')->value('id');
-        }
+        $this->selectedMemberId = $user?->member?->id
+            ?? Member::where('workspace_id', $workspace->id)->orderBy('id')->value('id');
     }
 
     public function selectMember(int|string $memberId): void

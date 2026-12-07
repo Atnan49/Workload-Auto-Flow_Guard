@@ -1,7 +1,7 @@
 {{--
 INSTRUKSI WIBI (Branch: feat/frontend-ui)
 ---------------------------------------------------------------------------
-Tampilan halaman `/` (LandingPage) sesuai 02 - Landing & Entry di UIUXWAFGUARD.figcraft.
+Tampilan halaman `/` (LandingPage) — bebas data tenant/pendaftar publik.
 --}}
 <div class="space-y-8 py-4">
     {{-- Hero Split Showcase --}}
@@ -81,17 +81,16 @@ Tampilan halaman `/` (LandingPage) sesuai 02 - Landing & Entry di UIUXWAFGUARD.f
             </div>
         </div>
 
-        {{-- Right Column: Live Showcase Preview Window --}}
+        {{-- Right Column: Arsitektur Sistem WafGuard 4 Tahap & 3 Ambang Sirkuit --}}
         <div id="arsitektur-jev" class="wg-panel p-5 sm:p-6 space-y-5 lg:col-span-7">
-            {{-- Mac-style Window Bar --}}
             <div class="flex items-center justify-between gap-3 border-b pb-3.5" style="border-color: var(--wg-border);">
-                <div class="flex items-center gap-2 min-w-0">
-                    <span class="h-2.5 w-2.5 rounded-full" style="background-color: var(--wg-subtle);"></span>
-                    <span class="h-2.5 w-2.5 rounded-full" style="background-color: var(--wg-subtle);"></span>
-                    <span class="h-2.5 w-2.5 rounded-full" style="background-color: var(--wg-subtle);"></span>
-                    <span class="ml-1.5 font-mono text-[11px] truncate" style="color: var(--wg-text-secondary);">
-                        wafguard.local/dashboard | {{ $showcaseWorkspace?->name ?? 'NusaShop' }} Live
-                    </span>
+                <div>
+                    <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                        Arsitektur Sistem WafGuard
+                    </h2>
+                    <p class="text-[12px]" style="color: var(--wg-text-secondary);">
+                        Alur proteksi kognitif dari laporan masuk hingga eksekusi terisolasi
+                    </p>
                 </div>
                 <span
                     class="inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold shrink-0"
@@ -101,90 +100,84 @@ Tampilan halaman `/` (LandingPage) sesuai 02 - Landing & Entry di UIUXWAFGUARD.f
                 </span>
             </div>
 
-            {{-- Capacity Rings Row --}}
-            <div class="space-y-3">
-                <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                    Pantauan Beban {{ $showcaseWorkspace?->name ?? 'NusaShop' }} Saat Ini
-                </h3>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    @forelse($members as $member)
-                        <div class="wg-inset p-3 flex flex-col items-center text-center gap-2">
-                            <x-load-ring :percent="$member->active_load_pct" :amber="$showcaseWorkspace->amber_threshold ?? 65" :red="$showcaseWorkspace->red_threshold ?? 85" :size="48" />
-                            <div>
-                                <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">{{ $member->name }}</div>
-                                <div class="text-[11px]" style="color: var(--wg-text-secondary);">{{ $member->department?->value ?? 'IT' }}</div>
-                            </div>
-                        </div>
-                    @empty
-                        @foreach([['Andi', 'IT Backend', 82], ['Citra', 'Frontend', 58], ['Budi', 'Standby IT', 20], ['Eko', 'Finance Ops', 28]] as [$name, $role, $pct])
-                            <div class="wg-inset p-3 flex flex-col items-center text-center gap-2">
-                                <x-load-ring :percent="$pct" :size="48" />
-                                <div>
-                                    <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">{{ $name }}</div>
-                                    <div class="text-[11px]" style="color: var(--wg-text-secondary);">{{ $role }}</div>
-                                </div>
-                            </div>
-                        @endforeach
-                    @endforelse
+            {{-- 4 Tahap Pipeline --}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="wg-inset p-4 space-y-1">
+                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">01 | INTAKE MULTI-KANAL</div>
+                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Portal Publik, Meja CS &amp; Webhook</div>
+                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                        Menampung laporan dari pelapor eksternal, eskalasi CS, dan integrasi webhook tanpa membocorkan beban internal.
+                    </p>
+                </div>
+
+                <div class="wg-inset p-4 space-y-1">
+                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">02 | EVALUASI JEV AI</div>
+                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Skor Probabilitas Terstruktur</div>
+                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                        Menilai urgensi blocker, pelanggaran jam pemulihan, bobot kognitif, dan kecocokan keahlian lintas divisi.
+                    </p>
+                </div>
+
+                <div class="wg-inset p-4 space-y-1">
+                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">03 | HUMAN CIRCUIT BREAKER</div>
+                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Tahan, Alihkan, atau Putus Arus</div>
+                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                        Menahan tugas non-kritis ke Morning Digest, mengalihkan ke rekan sehat, atau memicu Cooldown saat ambang tercapai.
+                    </p>
+                </div>
+
+                <div class="wg-inset p-4 space-y-1">
+                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">04 | ROUTING &amp; JEJAK AUDIT</div>
+                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Focus Workspace &amp; Transparansi</div>
+                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                        Setiap keputusan mencatat snapshot kondisi tim, confidence score, dan mendukung Manual Override Lead.
+                    </p>
                 </div>
             </div>
 
-            {{-- Jev Filtering Branches --}}
-            <div class="space-y-3">
-                <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                    Bagaimana Jev Menyaring Laporan Masuk
-                </h3>
-                <div class="space-y-2.5">
-                    @forelse($recentDecisions as $idx => $log)
-                        @php
-                            $isProtected = in_array($log->action?->value, ['THROTTLE', 'REROUTE', 'TRIP_CIRCUIT'], true);
-                            $boxBg = $isProtected ? 'var(--wg-closed-bg)' : 'var(--wg-brand-soft)';
-                            $boxFg = $isProtected ? 'var(--wg-closed)' : 'var(--wg-brand-soft-text)';
-                        @endphp
-                        <div class="rounded-xl p-3.5 space-y-1" style="background-color: {{ $boxBg }};">
-                            <div class="text-[11px] font-semibold font-mono" style="color: {{ $boxFg }};">
-                                {{ $log->ticket?->tracking_code ?? 'WAF-001' }} | {{ $log->action?->value ?? 'ALLOW' }} | Confidence {{ number_format((float) $log->confidence, 3) }}
-                            </div>
-                            <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                                {{ $log->ticket?->title ?? 'Laporan Operasional' }} -&gt; {{ $log->targetMember?->name ?? 'Antrean Aman' }}
-                            </div>
-                            <div class="text-[12px]" style="color: var(--wg-text-secondary);">
-                                {{ $log->reason_summary }}
-                            </div>
+            {{-- 3 Ambang Sirkuit --}}
+            <div class="space-y-2.5">
+                <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
+                    3 Ambang Sirkuit Pelindung Beban
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-closed-bg);">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold" style="color: var(--wg-closed);">CLOSED</span>
+                            <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-closed);">&lt; 65%</span>
                         </div>
-                    @empty
-                        <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-brand-soft);">
-                            <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">
-                                WAF-D001 | ROUTE LANGSUNG | Confidence 0.940
-                            </div>
-                            <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                                Checkout gagal memproses pembayaran -&gt; Andi (IT Backend)
-                            </div>
-                            <div class="text-[12px]" style="color: var(--wg-text-secondary);">
-                                Kategori INCIDENT kritis langsung menembus ke developer tepat waktu.
-                            </div>
+                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
+                            Kapasitas sehat dan siap menerima penugasan langsung.
+                        </p>
+                    </div>
+
+                    <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-amber-bg);">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold" style="color: var(--wg-amber);">HALF-OPEN</span>
+                            <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-amber);">65–84%</span>
                         </div>
-                        <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-closed-bg);">
-                            <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-closed);">
-                                WAF-D004 | MORNING DIGEST 09:00 | Confidence 0.910
-                            </div>
-                            <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                                Revisi laporan transaksi bulanan -&gt; Ditahan untuk Eko (Finance)
-                            </div>
-                            <div class="text-[12px]" style="color: var(--wg-text-secondary);">
-                                Tugas non-kritis ditunda agar fokus jam kerja siang tetap utuh.
-                            </div>
+                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
+                            Beban padat atau Deep Focus; tugas berat dialihkan ke rekan sehat.
+                        </p>
+                    </div>
+
+                    <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-open-bg);">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold" style="color: var(--wg-open);">OPEN</span>
+                            <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-open);">&gt;= 85%</span>
                         </div>
-                    @endforelse
+                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
+                            Arus tugas diputus otomatis dan masuk fase Cooldown pemulihan.
+                        </p>
+                    </div>
                 </div>
             </div>
 
-            {{-- Footer Strip --}}
             <div class="wg-inset px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
                 <span style="color: var(--wg-text-secondary);">
-                    SLA Respon AI: 180 ms | {{ $memberCount }} Anggota {{ $showcaseWorkspace?->name ?? 'NusaShop' }} Aktif
+                    TypeSafe AI System One + Fallback Deterministik
                 </span>
-                <span style="color: var(--wg-closed);">0 Overload Hari Ini</span>
+                <span style="color: var(--wg-closed);">SDG 3 Digital Wellbeing</span>
             </div>
         </div>
     </section>
@@ -211,7 +204,7 @@ Tampilan halaman `/` (LandingPage) sesuai 02 - Landing & Entry di UIUXWAFGUARD.f
             <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">03 | AUDIT &amp; WEBHOOK</div>
             <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">Jejak Keputusan Transparan</h3>
             <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                Setiap routing dan penundaan dilengkapi skor AI serta endpoint webhook HMAC siap integrasi.
+                Setiap routing dan penundaan dilengkapi skor AI serta endpoint webhook terverifikasi siap integrasi.
             </p>
         </div>
     </section>
