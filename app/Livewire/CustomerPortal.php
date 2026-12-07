@@ -21,6 +21,7 @@ use App\Models\TicketEvent;
 use App\Models\Workspace;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -87,6 +88,15 @@ class CustomerPortal extends Component
 
     public function openPortalBySlug(): void
     {
+        $rateKey = 'wafguard-portal-slug:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($rateKey, 20)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            $this->addError('portalSlugInput', "Terlalu banyak pencarian portal. Coba lagi dalam {$seconds} detik.");
+
+            return;
+        }
+        RateLimiter::hit($rateKey, 60);
+
         $slug = Str::slug(trim($this->portalSlugInput));
         $this->portalSlugInput = $slug;
 
@@ -102,6 +112,15 @@ class CustomerPortal extends Component
 
     public function submitReport(): void
     {
+        $rateKey = 'wafguard-portal-submit:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($rateKey, 10)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            $this->addError('title', "Terlalu banyak pengiriman laporan. Coba lagi dalam {$seconds} detik.");
+
+            return;
+        }
+        RateLimiter::hit($rateKey, 60);
+
         $workspace = $this->resolvePortalWorkspace();
         if (! $workspace) {
             $this->addError('portalSlugInput', 'Pilih portal perusahaan terlebih dahulu.');
@@ -163,6 +182,15 @@ class CustomerPortal extends Component
 
     public function trackTicket(): void
     {
+        $rateKey = 'wafguard-portal-track:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($rateKey, 30)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            $this->addError('lookupInput', "Terlalu banyak pencarian tiket. Coba lagi dalam {$seconds} detik.");
+
+            return;
+        }
+        RateLimiter::hit($rateKey, 60);
+
         $this->trackingCode = strtoupper(trim($this->lookupInput));
     }
 

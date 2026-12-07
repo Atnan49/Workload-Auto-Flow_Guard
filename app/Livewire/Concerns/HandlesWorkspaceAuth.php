@@ -13,6 +13,7 @@ use App\Models\Workspace;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 trait HandlesWorkspaceAuth
@@ -35,6 +36,15 @@ trait HandlesWorkspaceAuth
 
     public function register(): void
     {
+        $rateKey = 'wafguard-register:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            $this->addError('email', "Terlalu banyak percobaan pendaftaran. Coba lagi dalam {$seconds} detik.");
+
+            return;
+        }
+        RateLimiter::hit($rateKey, 60);
+
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:100'],
             'companyName' => ['required', 'string', 'max:100'],
@@ -107,11 +117,22 @@ trait HandlesWorkspaceAuth
             'loginPassword' => ['required', 'string'],
         ]);
 
+        $rateKey = 'wafguard-login:'.Str::lower(trim($credentials['loginEmail'])).'|'.request()->ip();
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            $this->addError('loginEmail', "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.");
+
+            return;
+        }
+
         if (! Auth::attempt(['email' => $credentials['loginEmail'], 'password' => $credentials['loginPassword']], $this->remember)) {
+            RateLimiter::hit($rateKey, 60);
             $this->addError('loginEmail', 'Email atau kata sandi tidak valid.');
 
             return;
         }
+
+        RateLimiter::clear($rateKey);
 
         session()->regenerate();
         $user = Auth::user();
