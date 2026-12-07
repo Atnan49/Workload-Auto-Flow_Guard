@@ -3,7 +3,6 @@
 namespace Tests\Unit;
 
 use App\Enums\CircuitState;
-use App\Enums\DecisionAction;
 use App\Enums\Department;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
@@ -13,7 +12,7 @@ use App\Models\Ticket;
 use App\Models\TicketEvent;
 use App\Models\User;
 use App\Models\Workspace;
-use Database\Seeders\WafGuardDemoSeeder;
+use Database\Seeders\WafGuardTestAccountsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -61,48 +60,33 @@ class WafGuardModelSeederTest extends TestCase
         $this->assertStringStartsWith('WAF-', Ticket::generateTrackingCode());
     }
 
-    public function test_seeder_creates_consistent_cross_division_data_and_is_idempotent(): void
+    public function test_seeder_creates_four_clean_test_accounts_without_dummy_tickets_and_is_idempotent(): void
     {
-        $this->seed(WafGuardDemoSeeder::class);
-        $this->seed(WafGuardDemoSeeder::class);
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $this->seed(WafGuardTestAccountsSeeder::class);
 
-        $template = Workspace::where('demo_template', true)->firstOrFail();
-        $company = Workspace::where('slug', 'nusashop')->where('is_demo', false)->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->where('is_demo', false)->firstOrFail();
 
-        $this->assertSame(6, $template->members()->count());
-        $this->assertSame(6, $company->members()->count());
+        $this->assertSame(4, User::count());
+        $this->assertSame(4, $company->members()->count());
+        $this->assertSame(0, Ticket::count());
+        $this->assertSame(0, DecisionLog::count());
 
-        foreach (Department::cases() as $department) {
-            $this->assertTrue(
-                $company->members()->where('department', $department->value)->exists(),
-                "Missing department {$department->value}"
-            );
-        }
-
-        $lead = User::where('email', 'lead@nusashop.test')->firstOrFail();
-        $cs = User::where('email', 'cs@nusashop.test')->firstOrFail();
-        $budi = User::where('email', 'budi@nusashop.test')->firstOrFail();
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $cs = User::where('email', 'cs@wafguard.my.id')->firstOrFail();
+        $backend = User::where('email', 'backend@wafguard.my.id')->firstOrFail();
+        $standby = User::where('email', 'standby@wafguard.my.id')->firstOrFail();
 
         $this->assertSame(UserRole::LEAD, $lead->role);
         $this->assertSame(UserRole::CS, $cs->role);
-        $this->assertSame(UserRole::MEMBER, $budi->role);
+        $this->assertSame(UserRole::MEMBER, $backend->role);
+        $this->assertSame(UserRole::MEMBER, $standby->role);
+
+        $this->assertSame($lead->id, $company->owner_user_id);
         $this->assertNotNull($lead->member);
         $this->assertNotNull($cs->member);
-        $this->assertNotNull($budi->member);
+        $this->assertNotNull($backend->member);
+        $this->assertTrue($standby->member->is_standby);
         $this->assertNotNull($company->webhook_secret);
-
-        $allowLogs = DecisionLog::where('workspace_id', $company->id)
-            ->where('action', DecisionAction::ALLOW->value)
-            ->get();
-
-        $this->assertNotEmpty($allowLogs);
-        foreach ($allowLogs as $log) {
-            $this->assertNull($log->protected_member_id);
-        }
-
-        $andi = $company->members()->where('name', 'Andi')->firstOrFail();
-        $inProgressTicket = Ticket::where('tracking_code', 'WAF-N001')->firstOrFail();
-        $this->assertSame(39, $andi->active_load_pct);
-        $this->assertNotNull($inProgressTicket->started_at);
     }
 }

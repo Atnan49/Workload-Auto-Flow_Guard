@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\DecisionAction;
+use App\Enums\DecisionSource;
+use App\Enums\TicketStatus;
 use App\Livewire\AuditLog;
 use App\Livewire\AuthRegister;
 use App\Livewire\ControlRoom;
 use App\Livewire\CsDesk;
 use App\Livewire\CustomerPortal;
+use App\Livewire\FocusWorkspace;
 use App\Livewire\TeamOnboarding;
 use App\Livewire\TeamSettings;
 use App\Models\DecisionLog;
+use App\Models\Member;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Workspace;
-use Database\Seeders\WafGuardDemoSeeder;
+use Database\Seeders\WafGuardTestAccountsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -26,7 +31,7 @@ class FrontendUiTest extends TestCase
 
     public function test_public_landing_shows_architecture_without_leaking_tenant_data(): void
     {
-        $this->seed(WafGuardDemoSeeder::class);
+        $this->seed(WafGuardTestAccountsSeeder::class);
 
         $this->get('/')
             ->assertStatus(200)
@@ -38,21 +43,26 @@ class FrontendUiTest extends TestCase
             ->assertDontSee('NusaShop')
             ->assertDontSee('WAF-D001')
             ->assertDontSee('Demo Sandbox')
-            ->assertDontSee('Masuk Control Room Demo');
+            ->assertDontSee('Masuk Control Room Demo')
+            ->assertDontSee('WafGuard Ops');
 
         $this->get('/register')->assertStatus(200)->assertSee('Buat Akun & Workspace Tim');
-        $this->get('/login')->assertStatus(200)->assertSee('Masuk ke Akun Terdaftar')->assertDontSee('Akun Simulasi NusaShop');
+        $this->get('/login')
+            ->assertStatus(200)
+            ->assertSee('Masuk ke Akun Terdaftar')
+            ->assertDontSee('Akun Simulasi NusaShop')
+            ->assertDontSee('Demo Sandbox');
     }
 
-    public function test_public_lapor_without_slug_shows_slug_picker_and_with_slug_hides_other_tickets(): void
+    public function test_public_lapor_without_slug_shows_slug_picker_and_with_slug_submits_cleanly(): void
     {
-        $this->seed(WafGuardDemoSeeder::class);
-        $company = Workspace::where('slug', 'nusashop')->firstOrFail();
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
 
         $this->get('/lapor')
             ->assertStatus(200)
             ->assertSee('Masukkan Slug Portal Perusahaan')
-            ->assertDontSee('WAF-N001');
+            ->assertDontSee('WafGuard Ops');
 
         Livewire::test(CustomerPortal::class)
             ->set('portalSlugInput', $company->slug)
@@ -63,13 +73,28 @@ class FrontendUiTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Portal Pelaporan Cerdas')
             ->assertSee('Belum Ada Tiket Dipilih')
-            ->assertDontSee('Konfirmasi Tiket & Prioritas')
-            ->assertDontSee('WAF-N001');
+            ->assertDontSee('Konfirmasi Tiket & Prioritas');
+
+        Livewire::test(CustomerPortal::class, ['slug' => $company->slug])
+            ->set('ticketType', 'incident')
+            ->set('title', 'Pembayaran Virtual Account mengalami timeout')
+            ->set('description', 'Pelanggan gagal menyelesaikan checkout di aplikasi.')
+            ->set('reporterName', 'Pelanggan Uji')
+            ->set('reporterContact', 'uji@example.test')
+            ->call('submitReport')
+            ->assertHasNoErrors()
+            ->assertDontSee('active_load_pct')
+            ->assertSee('Konfirmasi Tiket & Prioritas');
+
+        $this->assertDatabaseHas('tickets', [
+            'workspace_id' => $company->id,
+            'title' => 'Pembayaran Virtual Account mengalami timeout',
+        ]);
     }
 
     public function test_unauthenticated_guests_are_redirected_from_internal_pages_and_get_logout_is_blocked(): void
     {
-        $this->seed(WafGuardDemoSeeder::class);
+        $this->seed(WafGuardTestAccountsSeeder::class);
 
         foreach (['/onboarding', '/control-room', '/workspace', '/cs-desk', '/audit', '/settings'] as $route) {
             $this->get($route)->assertRedirect(route('login'));
@@ -78,16 +103,20 @@ class FrontendUiTest extends TestCase
         $this->get('/logout')->assertStatus(405);
     }
 
-    public function test_authenticated_lead_can_access_all_workspace_pages_and_rbac_blocks_members(): void
+    public function test_authenticated_lead_can_access_all_empty_workspace_pages_and_rbac_blocks_members(): void
     {
-        $this->seed(WafGuardDemoSeeder::class);
-        $lead = User::where('email', 'lead@nusashop.test')->firstOrFail();
-        $memberUser = User::where('email', 'budi@nusashop.test')->firstOrFail();
-        $company = Workspace::where('slug', 'nusashop')->firstOrFail();
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $memberUser = User::where('email', 'backend@wafguard.my.id')->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
 
         $this->actingAs($lead)->withSession(['active_workspace_id' => $company->id]);
         $this->get('/onboarding')->assertStatus(200)->assertSee('Tambahkan Anggota Tim Pertama Anda');
-        $this->get('/control-room')->assertStatus(200)->assertSee('Control Room Operasional')->assertDontSee('Chaos Simulator');
+        $this->get('/control-room')
+            ->assertStatus(200)
+            ->assertSee('Control Room Operasional')
+            ->assertDontSee('Chaos Simulator')
+            ->assertDontSee('Reset Demo');
         $this->get('/workspace')->assertStatus(200)->assertSee('Workspace Fokus Pribadi');
         $this->get('/cs-desk')->assertStatus(200)->assertSee('Meja Eskalasi & Triage CS');
         $this->get('/audit')->assertStatus(200)->assertSee('Audit Aliran Kerja & Digital Wellbeing');
@@ -105,13 +134,26 @@ class FrontendUiTest extends TestCase
 
     public function test_cross_workspace_idor_is_blocked_on_cs_desk_and_audit(): void
     {
-        $this->seed(WafGuardDemoSeeder::class);
-        $lead = User::where('email', 'lead@nusashop.test')->firstOrFail();
-        $company = Workspace::where('slug', 'nusashop')->firstOrFail();
-        $otherWorkspace = Workspace::where('id', '!=', $company->id)->firstOrFail();
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
 
-        $otherTicket = Ticket::where('workspace_id', $otherWorkspace->id)->firstOrFail();
-        $otherLog = DecisionLog::where('workspace_id', $otherWorkspace->id)->firstOrFail();
+        $otherWorkspace = Workspace::factory()->create();
+        $otherTicket = Ticket::factory()->create(['workspace_id' => $otherWorkspace->id]);
+        $otherLog = DecisionLog::create([
+            'workspace_id' => $otherWorkspace->id,
+            'ticket_id' => $otherTicket->id,
+            'decision_source' => DecisionSource::FALLBACK,
+            'action' => DecisionAction::ALLOW,
+            'critical_blocker_prob' => 0.1,
+            'recovery_violation_prob' => 0.1,
+            'cognitive_impact_score' => 20,
+            'sticky_revision_prob' => 0.1,
+            'confidence' => 0.9,
+            'raw_response' => ['test' => true],
+            'state_snapshot' => ['test' => true],
+            'reason_summary' => 'Cross-workspace isolation fixture',
+        ]);
 
         $this->actingAs($lead)->withSession(['active_workspace_id' => $company->id]);
 
@@ -153,13 +195,32 @@ class FrontendUiTest extends TestCase
         $this->assertDatabaseHas('users', ['email' => 'bima@karyadigital.id', 'role' => 'member']);
     }
 
-    public function test_team_settings_updates_workspace_policy(): void
+    public function test_control_room_override_focus_workspace_and_team_settings_work(): void
     {
-        $this->seed(WafGuardDemoSeeder::class);
-        $lead = User::where('email', 'lead@nusashop.test')->firstOrFail();
-        $company = Workspace::where('slug', 'nusashop')->firstOrFail();
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $backendUser = User::where('email', 'backend@wafguard.my.id')->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
+        $standby = Member::where('workspace_id', $company->id)->where('is_standby', true)->firstOrFail();
+
+        $ticket = Ticket::factory()->create([
+            'workspace_id' => $company->id,
+            'assigned_member_id' => $backendUser->member->id,
+            'status' => TicketStatus::ASSIGNED,
+        ]);
 
         $this->actingAs($lead)->withSession(['active_workspace_id' => $company->id]);
+        Livewire::test(ControlRoom::class)
+            ->call('openOverrideModal', $ticket->id)
+            ->set('overrideMemberId', $standby->id)
+            ->set('overrideReason', 'Prioritas koordinasi Lead untuk verifikasi langsung.')
+            ->call('submitOverride')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('decision_logs', [
+            'ticket_id' => $ticket->id,
+            'override_reason' => 'Prioritas koordinasi Lead untuk verifikasi langsung.',
+        ]);
 
         Livewire::test(TeamSettings::class)
             ->set('workStart', '08:30')
@@ -171,5 +232,13 @@ class FrontendUiTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame(80, $company->fresh()->red_threshold);
+
+        $this->actingAs($standby->user)->withSession(['active_workspace_id' => $company->id]);
+        Livewire::test(FocusWorkspace::class)
+            ->set('resolutionNote', 'Perbaikan gateway selesai.')
+            ->call('completeTicket', $ticket->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame('resolved', $ticket->fresh()->status->value);
     }
 }
