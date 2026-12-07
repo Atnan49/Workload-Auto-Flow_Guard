@@ -7,7 +7,6 @@ declare(strict_types=1);
  * ---------------------------------------------------------------------------
  * Livewire Full-Page Component: App\Livewire\CustomerPortal
  * Route: /lapor/{slug?}
- * Sesuai 03 - Portal Pelaporan (/lapor) di UIUXWAFGUARD.figcraft.
  */
 
 namespace App\Livewire;
@@ -22,6 +21,7 @@ use App\Models\TicketEvent;
 use App\Models\Workspace;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -36,6 +36,8 @@ class CustomerPortal extends Component
     use ResolvesWorkspace;
 
     public ?string $slug = null;
+
+    public string $portalSlugInput = '';
 
     public string $ticketType = 'incident';
 
@@ -60,30 +62,52 @@ class CustomerPortal extends Component
 
     public function mount(?string $slug = null): void
     {
-        $this->slug = $slug;
-        $this->resolvePortalWorkspace();
+        $this->slug = $slug ? trim($slug) : null;
+
+        if ($this->slug) {
+            Workspace::where('slug', $this->slug)->firstOrFail();
+        }
 
         $this->trackingCode = strtoupper(trim($this->trackingCode));
         $this->lookupInput = $this->trackingCode;
     }
 
-    protected function resolvePortalWorkspace(): Workspace
+    protected function resolvePortalWorkspace(): ?Workspace
     {
         if ($this->slug) {
             return Workspace::where('slug', $this->slug)->firstOrFail();
         }
 
-        if (Auth::check() || session()->has('active_workspace_id')) {
+        if (Auth::check()) {
             return $this->resolveActiveWorkspace();
         }
 
-        return Workspace::where('slug', 'nusashop')->first()
-            ?? Workspace::where('is_demo', false)->firstOrFail();
+        return null;
+    }
+
+    public function openPortalBySlug(): void
+    {
+        $slug = Str::slug(trim($this->portalSlugInput));
+        $this->portalSlugInput = $slug;
+
+        $this->validate([
+            'portalSlugInput' => ['required', 'string', 'max:64', 'exists:workspaces,slug'],
+        ], [
+            'portalSlugInput.required' => 'Masukkan kode/slug perusahaan terlebih dahulu.',
+            'portalSlugInput.exists' => 'Portal perusahaan dengan slug tersebut tidak ditemukan.',
+        ]);
+
+        $this->redirectRoute('portal', ['slug' => $slug], navigate: true);
     }
 
     public function submitReport(): void
     {
         $workspace = $this->resolvePortalWorkspace();
+        if (! $workspace) {
+            $this->addError('portalSlugInput', 'Pilih portal perusahaan terlebih dahulu.');
+
+            return;
+        }
 
         $validated = $this->validate([
             'ticketType' => ['required', Rule::in(array_column(TicketType::cases(), 'value'))],
@@ -139,8 +163,7 @@ class CustomerPortal extends Component
 
     public function trackTicket(): void
     {
-        $code = strtoupper(trim($this->lookupInput));
-        $this->trackingCode = $code;
+        $this->trackingCode = strtoupper(trim($this->lookupInput));
     }
 
     public function render(): View
@@ -151,7 +174,7 @@ class CustomerPortal extends Component
         $latestDecision = null;
         $ticketEvents = collect();
 
-        if (trim($this->trackingCode) !== '') {
+        if ($workspace && trim($this->trackingCode) !== '') {
             $trackedTicket = Ticket::with(['events' => fn ($q) => $q->latest('created_at')])
                 ->where('workspace_id', $workspace->id)
                 ->where('tracking_code', strtoupper(trim($this->trackingCode)))

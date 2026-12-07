@@ -7,7 +7,6 @@ declare(strict_types=1);
  * ---------------------------------------------------------------------------
  * Livewire Full-Page Component: App\Livewire\ControlRoom
  * Route: /control-room (halaman bintang utama, wire:poll.2s).
- * Sesuai 01 / 01b / 01c Control Room di UIUXWAFGUARD.figcraft.
  */
 
 namespace App\Livewire;
@@ -23,7 +22,6 @@ use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\DecisionLog;
 use App\Models\Member;
 use App\Models\Ticket;
-use App\Services\WorkspaceContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
@@ -54,41 +52,6 @@ class ControlRoom extends Component
     public function mount(): void
     {
         $this->requireAuthorizedWorkspace();
-    }
-
-    public function setSimulatedClock(?string $clock): void
-    {
-        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
-        if (! $workspace) {
-            return;
-        }
-
-        if (class_exists(WorkspaceContext::class) && method_exists(WorkspaceContext::class, 'setSimulatedClock')) {
-            app(WorkspaceContext::class)->setSimulatedClock($workspace, $clock);
-        } else {
-            $workspace->update(['simulated_clock' => $clock ?: null]);
-        }
-
-        $this->flashMessage = $clock ? "Jam simulasi disetel ke {$clock} WIB." : 'Jam simulasi dikembalikan ke Realtime.';
-    }
-
-    public function triggerChaos(string $presetKey): void
-    {
-        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
-        if (! $workspace) {
-            return;
-        }
-
-        $this->runChaosPresetViaEngine($workspace, $presetKey);
-
-        $labels = [
-            'night_storm' => 'Skenario Night Storm (22:30 WIB) dijalankan.',
-            'daytime_deep_focus' => 'Skenario Daytime Deep Focus (10:30 WIB) dijalankan.',
-            'overloaded_revision' => 'Skenario Overload Revisi (15:00 WIB) dijalankan.',
-            'cross_division_vip' => 'Skenario Komplain VIP Lintas Divisi dijalankan.',
-        ];
-
-        $this->flashMessage = $labels[$presetKey] ?? 'Simulasi beban dijalankan.';
     }
 
     public function releaseDigestNow(): void

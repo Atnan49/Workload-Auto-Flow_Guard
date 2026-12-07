@@ -130,10 +130,4 @@ trait HandlesWorkspaceAuth
 
         $this->redirectRoute($targetRoute, navigate: true);
     }
-
-    public function fillDemoCredentials(string $email): void
-    {
-        $this->loginEmail = $email;
-        $this->loginPassword = 'password';
-    }
 }

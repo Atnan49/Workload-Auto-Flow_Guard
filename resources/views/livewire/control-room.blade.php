@@ -17,13 +17,6 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
-            @if($workspace->is_demo && \Illuminate\Support\Facades\Route::has('demo.reset'))
-                <form method="POST" action="{{ route('demo.reset') }}">
-                    @csrf
-                    <button type="submit" class="wg-btn-secondary">Reset Demo</button>
-                </form>
-            @endif
-
             <button type="button" wire:click="$set('showDigestDrawer', true)" class="wg-btn-secondary">
                 Rilis Digest ({{ $digestTickets->count() + $escalatedTickets->count() }})
             </button>
@@ -38,58 +31,6 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
         <div class="rounded-xl px-4 py-3 text-[13px] font-semibold flex items-center justify-between gap-3" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
             <span>{{ $flashMessage }}</span>
             <button type="button" wire:click="$set('flashMessage', null)" class="text-xs underline cursor-pointer">Tutup</button>
-        </div>
-    @endif
-
-    @if($canLeadAction)
-        {{-- Chaos Simulator & Simulated Clock Bar (Khusus Team Lead) --}}
-        <div class="wg-card px-4 py-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="text-[11px] font-semibold uppercase tracking-wide mr-1" style="color: var(--wg-text-secondary);">
-                    Simulated Clock:
-                </span>
-                <div class="wg-segmented !p-1">
-                    <button
-                        type="button"
-                        wire:click="setSimulatedClock(null)"
-                        class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === null ? 'wg-segmented-item-active' : '' }}"
-                    >
-                        Realtime
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="setSimulatedClock('10:30')"
-                        class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === '10:30' ? 'wg-segmented-item-active' : '' }}"
-                    >
-                        10:30 (Kerja)
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="setSimulatedClock('22:30')"
-                        class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer {{ $workspace->simulated_clock === '22:30' ? 'wg-segmented-item-active' : '' }}"
-                    >
-                        22:30 (Istirahat)
-                    </button>
-                </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="text-[11px] font-semibold uppercase tracking-wide mr-1" style="color: var(--wg-text-secondary);">
-                    Chaos Simulator:
-                </span>
-                <button type="button" wire:click="triggerChaos('night_storm')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                    Night Storm
-                </button>
-                <button type="button" wire:click="triggerChaos('daytime_deep_focus')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                    Deep Focus
-                </button>
-                <button type="button" wire:click="triggerChaos('overloaded_revision')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                    Overload Revisi
-                </button>
-                <button type="button" wire:click="triggerChaos('cross_division_vip')" class="wg-btn-secondary !py-1.5 !px-3 !text-[11px]">
-                    VIP Lintas Divisi
-                </button>
-            </div>
         </div>
     @endif
 
