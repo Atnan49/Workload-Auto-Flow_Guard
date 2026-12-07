@@ -82,7 +82,7 @@ class Ticket extends Model
     public static function generateTrackingCode(): string
     {
         do {
-            $code = 'WAF-' . Str::upper(Str::random(4));
+            $code = 'WAF-' . Str::upper(Str::random(6));
         } while (static::where('tracking_code', $code)->exists());
 
         return $code;

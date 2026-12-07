@@ -19,6 +19,7 @@ use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\Member;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -246,6 +247,12 @@ class TeamSettings extends Component
         }
 
         $member = Member::where('workspace_id', $workspace->id)->findOrFail($memberId);
+        if ($member->user_id !== null && ($member->user_id === Auth::id() || $member->user_id === $workspace->owner_user_id)) {
+            $this->flashMessage = 'Akun pemilik workspace atau akun Anda sendiri tidak dapat dihapus.';
+
+            return;
+        }
+
         $name = $member->name;
         $member->delete();
         $this->flashMessage = "Anggota {$name} dihapus dari workspace.";

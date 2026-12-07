@@ -96,23 +96,33 @@ class AuditLog extends Component
 
             foreach ($logs as $log) {
                 fputcsv($handle, [
-                    $log->created_at?->toDateTimeString(),
-                    $log->ticket?->tracking_code ?? '-',
-                    $log->decision_source?->value ?? '-',
-                    $log->action?->value ?? '-',
-                    $log->targetMember?->name ?? '-',
-                    $log->protectedMember?->name ?? '-',
+                    $this->sanitizeCsvCell($log->created_at?->toDateTimeString() ?? '-'),
+                    $this->sanitizeCsvCell($log->ticket?->tracking_code ?? '-'),
+                    $this->sanitizeCsvCell($log->decision_source?->value ?? '-'),
+                    $this->sanitizeCsvCell($log->action?->value ?? '-'),
+                    $this->sanitizeCsvCell($log->targetMember?->name ?? '-'),
+                    $this->sanitizeCsvCell($log->protectedMember?->name ?? '-'),
                     $log->critical_blocker_prob,
                     $log->recovery_violation_prob,
                     $log->cognitive_impact_score,
                     $log->confidence,
                     $log->overridden_at ? 'Ya' : 'Tidak',
-                    $log->reason_summary,
+                    $this->sanitizeCsvCell($log->reason_summary ?? '-'),
                 ]);
             }
 
             fclose($handle);
         }, "wafguard-audit-{$workspace->slug}.csv");
+    }
+
+    private function sanitizeCsvCell(mixed $value): string
+    {
+        $text = (string) ($value ?? '');
+        if ($text !== '' && in_array($text[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$text;
+        }
+
+        return $text;
     }
 
     protected function buildFilteredQuery(int $workspaceId)
