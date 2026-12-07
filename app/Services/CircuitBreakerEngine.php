@@ -1,18 +1,327 @@
 <?php
 
-/*
- * INSTRUKSI ATNAN (Branch: feat/backend-engine)
- * ---------------------------------------------------------------------------
- * Buat Service: App\Services\CircuitBreakerEngine
- * Method wajib:
- * - routeTicket(Ticket $ticket): DecisionLog
- *   Jalankan di dalam DB::transaction dengan lockForUpdate pada members workspace.
- *   Urutan prioritas kebijakan (Spec 8.3):
- *   1) After-hours & blocker < 0.65 -> THROTTLE (queued_digest, protected_count++)
- *   2) After-hours & blocker >= 0.65 -> REROUTE/ALLOW ke standby/shift CLOSED, jika nihil -> ESCALATE_LEAD (escalated_lead)
- *   3) Jam kerja & sticky revision (weight <= 2, parent owner != OPEN) -> queued_break jika deep focus, atau assigned langsung
- *   4) Jam kerja load balancing: jika target OPEN/HALF-OPEN saat fokus -> REROUTE ke peer CLOSED beban terendah (protected_count++)
- *   5) Jika melewati red_threshold tanpa peer CLOSED -> TRIP_CIRCUIT (set circuit_tripped_until & cooldown_until, parkir parked_circuit atau escalated_lead)
- *   Catat ticket_events & decision_logs lalu panggil TelemetryCalculator::recomputeMember().
- * - applyManualOverride(Ticket $ticket, Member $targetMember, ?User $lead, string $reason): DecisionLog
- */
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\DTOs\JevEvaluationResult;
+use App\Enums\CircuitState;
+use App\Enums\DecisionAction;
+use App\Enums\TicketStatus;
+use App\Models\DecisionLog;
+use App\Models\Member;
+use App\Models\Ticket;
+use App\Models\TicketEvent;
+use App\Models\User;
+use App\Models\Workspace;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class CircuitBreakerEngine
+{
+    public function __construct(
+        private readonly TelemetryCalculator $telemetry,
+        private readonly JevDecisionService $jev,
+    ) {}
+
+    public function routeTicket(Ticket $ticket): DecisionLog
+    {
+        $workspace = $ticket->workspace;
+        $now = $this->telemetry->effectiveNow($workspace);
+
+        return DB::transaction(function () use ($ticket, $workspace, $now): DecisionLog {
+            $members = Member::where('workspace_id', $workspace->id)
+                ->lockForUpdate()
+                ->orderBy('active_load_pct')
+                ->get();
+
+            $eval = $this->jev->evaluate($workspace, $ticket, $members, $now);
+            $withinWorkspaceHours = $this->isWithinWorkspaceHours($workspace, $now);
+
+            $preferred = $this->resolvePreferredMember($members, $eval);
+            $action = DecisionAction::ALLOW;
+            $targetMember = $preferred;
+            $protectedMember = null;
+            $newStatus = TicketStatus::ASSIGNED;
+            $scheduledAt = null;
+            $reason = "Kapasitas {$preferred?->name} ({$preferred?->active_load_pct}%) aman untuk menangani tiket ini.";
+
+            if ((! $withinWorkspaceHours || $eval->recoveryViolationProb >= 0.70) && $eval->criticalBlockerProb < 0.65) {
+                $action = DecisionAction::THROTTLE;
+                $newStatus = TicketStatus::QUEUED_DIGEST;
+                $targetMember = null;
+                $protectedMember = $preferred;
+                $scheduledAt = $this->nextWorkStart($workspace, $now);
+                $protectedMember?->increment('protected_count');
+                $reason = "Di luar jam kerja ({$now->format('H:i')} WIB) & non-kritis: ditahan ke Morning Digest {$workspace->work_start} untuk melindungi pemulihan {$protectedMember?->name}.";
+            } elseif (! $withinWorkspaceHours && $eval->criticalBlockerProb >= 0.65) {
+                $standby = $members
+                    ->filter(fn (Member $m): bool => $m->circuit_state === CircuitState::CLOSED
+                        && ($m->is_standby || $this->telemetry->isWithinWorkHours($workspace, $m, $now)))
+                    ->sortBy('active_load_pct')
+                    ->first();
+
+                if ($standby !== null) {
+                    $action = ($preferred !== null && $standby->id === $preferred->id)
+                        ? DecisionAction::ALLOW
+                        : DecisionAction::REROUTE;
+                    $targetMember = $standby;
+                    $protectedMember = ($preferred !== null && $standby->id !== $preferred->id) ? $preferred : null;
+                    $protectedMember?->increment('protected_count');
+                    $reason = "Insiden kritis malam diarahkan ke {$standby->name} (Standby CLOSED).";
+                } else {
+                    $action = DecisionAction::ESCALATE_LEAD;
+                    $newStatus = TicketStatus::ESCALATED_LEAD;
+                    $targetMember = null;
+                    $protectedMember = $preferred;
+                    $reason = 'Insiden kritis di luar jam kerja tanpa personel standby sehat; dieskalasi ke Team Lead.';
+                }
+            } elseif (
+                $withinWorkspaceHours
+                && $ticket->parent_ticket_id !== null
+                && $eval->stickyRevisionProb >= 0.65
+                && $eval->cognitiveWeight <= 2
+                && $ticket->parentTicket?->assignedMember !== null
+                && $ticket->parentTicket->assignedMember->circuit_state !== CircuitState::OPEN
+            ) {
+                $owner = $ticket->parentTicket->assignedMember;
+                $action = DecisionAction::ALLOW;
+                $targetMember = $owner;
+                $isDeepFocus = $owner->deep_focus_until !== null && $owner->deep_focus_until->isFuture();
+                $newStatus = $isDeepFocus ? TicketStatus::QUEUED_BREAK : TicketStatus::ASSIGNED;
+                $reason = $isDeepFocus
+                    ? "Revisi ringan milik {$owner->name} ditampung di Next-Break Queue selama Deep Focus."
+                    : "Revisi lanjutan diteruskan langsung ke pemilik awal {$owner->name}.";
+            } else {
+                [$action, $newStatus, $targetMember, $protectedMember, $reason] = $this->routeDaytime(
+                    $workspace,
+                    $members,
+                    $preferred,
+                    $eval,
+                );
+            }
+
+            $ticket->update([
+                'status' => $newStatus,
+                'assigned_member_id' => $targetMember?->id,
+                'cognitive_weight' => $eval->cognitiveWeight,
+                'scheduled_release_at' => $scheduledAt,
+            ]);
+
+            if ($targetMember !== null && $newStatus === TicketStatus::ASSIGNED) {
+                $this->telemetry->recomputeMember($targetMember);
+            }
+
+            TicketEvent::create([
+                'ticket_id' => $ticket->id,
+                'actor_type' => 'system',
+                'actor_name' => $eval->source === \App\Enums\DecisionSource::JEV ? 'Jev System One' : 'Jev Gatekeeper (Fallback)',
+                'event_type' => 'routed_'.$action->value,
+                'metadata' => ['status' => $newStatus->value, 'member_id' => $targetMember?->id],
+                'created_at' => now(),
+            ]);
+
+            return DecisionLog::create([
+                'workspace_id' => $workspace->id,
+                'ticket_id' => $ticket->id,
+                'decision_source' => $eval->source,
+                'action' => $action,
+                'target_member_id' => $targetMember?->id,
+                'protected_member_id' => $protectedMember?->id,
+                'critical_blocker_prob' => $eval->criticalBlockerProb,
+                'recovery_violation_prob' => $eval->recoveryViolationProb,
+                'cognitive_impact_score' => $eval->cognitiveWeight * 20,
+                'sticky_revision_prob' => $eval->stickyRevisionProb,
+                'confidence' => $eval->confidence,
+                'raw_response' => $eval->rawResponse,
+                'state_snapshot' => $eval->stateSnapshot,
+                'reason_summary' => $reason,
+            ]);
+        });
+    }
+
+    public function applyManualOverride(Ticket $ticket, Member $targetMember, ?User $lead, string $reason): DecisionLog
+    {
+        $workspace = $ticket->workspace;
+
+        return DB::transaction(function () use ($ticket, $targetMember, $lead, $reason, $workspace): DecisionLog {
+            $previousMember = $ticket->assignedMember;
+
+            $ticket->update([
+                'status' => TicketStatus::ASSIGNED,
+                'assigned_member_id' => $targetMember->id,
+                'scheduled_release_at' => null,
+            ]);
+
+            $this->telemetry->recomputeMember($targetMember);
+            if ($previousMember !== null && $previousMember->id !== $targetMember->id) {
+                $this->telemetry->recomputeMember($previousMember);
+            }
+
+            TicketEvent::create([
+                'ticket_id' => $ticket->id,
+                'actor_type' => 'lead',
+                'actor_name' => $lead?->name ?? 'Team Lead',
+                'event_type' => 'manual_override',
+                'metadata' => ['target_member_id' => $targetMember->id, 'reason' => $reason],
+                'created_at' => now(),
+            ]);
+
+            return DecisionLog::create([
+                'workspace_id' => $workspace->id,
+                'ticket_id' => $ticket->id,
+                'decision_source' => \App\Enums\DecisionSource::FALLBACK,
+                'action' => DecisionAction::ALLOW,
+                'target_member_id' => $targetMember->id,
+                'protected_member_id' => $previousMember?->id,
+                'critical_blocker_prob' => 0.900,
+                'recovery_violation_prob' => 0.100,
+                'cognitive_impact_score' => ((int) $ticket->cognitive_weight) * 20,
+                'sticky_revision_prob' => $ticket->parent_ticket_id !== null ? 0.800 : 0.100,
+                'confidence' => 1.000,
+                'raw_response' => ['source' => 'manual_override', 'target_member_id' => $targetMember->id],
+                'state_snapshot' => ['override' => true, 'target_member' => $targetMember->name],
+                'reason_summary' => "Manual Override ke {$targetMember->name}: {$reason}",
+                'overridden_by_user_id' => $lead?->id,
+                'override_reason' => $reason,
+                'overridden_at' => now(),
+            ]);
+        });
+    }
+
+    /**
+     * @param  Collection<int, Member>  $members
+     * @return array{0: DecisionAction, 1: TicketStatus, 2: ?Member, 3: ?Member, 4: string}
+     */
+    private function routeDaytime(
+        Workspace $workspace,
+        Collection $members,
+        ?Member $preferred,
+        JevEvaluationResult $eval,
+    ): array {
+        if ($preferred === null) {
+            return [
+                DecisionAction::ESCALATE_LEAD,
+                TicketStatus::ESCALATED_LEAD,
+                null,
+                null,
+                'Belum ada anggota aktif di workspace; tiket dieskalasi ke Team Lead.',
+            ];
+        }
+
+        $projectedLoad = $preferred->active_load_pct + ($eval->cognitiveWeight * 12);
+        $deepFocusOrCooldown = ($preferred->deep_focus_until?->isFuture() ?? false)
+            || ($preferred->cooldown_until?->isFuture() ?? false);
+
+        $needsProtection = $preferred->circuit_state === CircuitState::OPEN
+            || ($preferred->circuit_state === CircuitState::HALF_OPEN && $deepFocusOrCooldown && $eval->cognitiveWeight >= 3)
+            || $projectedLoad >= $workspace->red_threshold;
+
+        if (! $needsProtection) {
+            return [
+                DecisionAction::ALLOW,
+                TicketStatus::ASSIGNED,
+                $preferred,
+                null,
+                "Kapasitas {$preferred->name} ({$preferred->active_load_pct}%) aman untuk menangani tiket ini.",
+            ];
+        }
+
+        $peer = $members
+            ->where('id', '!=', $preferred->id)
+            ->where('department', $preferred->department)
+            ->where('circuit_state', CircuitState::CLOSED)
+            ->sortBy('active_load_pct')
+            ->first()
+            ?? $members
+                ->where('id', '!=', $preferred->id)
+                ->where('circuit_state', CircuitState::CLOSED)
+                ->sortBy('active_load_pct')
+                ->first();
+
+        $preferred->increment('protected_count');
+
+        if ($peer !== null) {
+            return [
+                DecisionAction::REROUTE,
+                TicketStatus::ASSIGNED,
+                $peer,
+                $preferred,
+                "{$preferred->name} sedang padat/fokus ({$preferred->active_load_pct}%); dialihkan ke {$peer->name} ({$peer->active_load_pct}%).",
+            ];
+        }
+
+        if ($preferred->circuit_state === CircuitState::OPEN || $projectedLoad >= $workspace->red_threshold) {
+            $cooldownUntil = now()->addMinutes($workspace->cooldown_minutes);
+            $preferred->update([
+                'circuit_tripped_until' => $cooldownUntil,
+                'cooldown_until' => $cooldownUntil,
+                'circuit_state' => CircuitState::OPEN,
+            ]);
+
+            if ($eval->criticalBlockerProb >= 0.65) {
+                return [
+                    DecisionAction::ESCALATE_LEAD,
+                    TicketStatus::ESCALATED_LEAD,
+                    null,
+                    $preferred,
+                    "Sirkuit {$preferred->name} memutus arus otomatis (OPEN); insiden kritis dieskalasi ke Team Lead.",
+                ];
+            }
+
+            return [
+                DecisionAction::TRIP_CIRCUIT,
+                TicketStatus::PARKED_CIRCUIT,
+                null,
+                $preferred,
+                "Sirkuit {$preferred->name} memutus arus otomatis (OPEN); tiket non-kritis diparkir aman selama cooldown.",
+            ];
+        }
+
+        return [
+            DecisionAction::ALLOW,
+            TicketStatus::ASSIGNED,
+            $preferred,
+            null,
+            "Tidak ada peer CLOSED tersedia; {$preferred->name} ({$preferred->active_load_pct}%) tetap ditugaskan di bawah ambang batas merah.",
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Member>  $members
+     */
+    private function resolvePreferredMember(Collection $members, JevEvaluationResult $eval): ?Member
+    {
+        if ($eval->selectedMemberId !== null) {
+            $selected = $members->firstWhere('id', $eval->selectedMemberId);
+            if ($selected !== null) {
+                return $selected;
+            }
+        }
+
+        return $members->where('department', $eval->recommendedDomain)->sortBy('active_load_pct')->first()
+            ?? $members->sortBy('active_load_pct')->first();
+    }
+
+    private function isWithinWorkspaceHours(Workspace $workspace, CarbonImmutable $at): bool
+    {
+        $start = $workspace->work_start ?: '09:00';
+        $end = $workspace->work_end ?: '18:00';
+        $hm = $at->format('H:i');
+
+        return $start <= $end ? ($hm >= $start && $hm <= $end) : ($hm >= $start || $hm <= $end);
+    }
+
+    private function nextWorkStart(Workspace $workspace, CarbonImmutable $now): CarbonImmutable
+    {
+        $workStart = $workspace->work_start ?: '09:00';
+        $candidate = $now->setTimeFromTimeString($workStart);
+
+        if ($now->format('H:i') >= $workStart) {
+            $candidate = $candidate->addDay();
+        }
+
+        return $candidate;
+    }
+}

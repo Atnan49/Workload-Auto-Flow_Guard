@@ -13,12 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        /*
-         * INSTRUKSI ATNAN (Branch: feat/backend-engine):
-         * Daftarkan alias middleware:
-         * - 'workspace.resolve' => \App\Http\Middleware\ResolveActiveWorkspace::class
-         * - 'workspace.role'    => \App\Http\Middleware\EnsureWorkspaceRole::class
-         */
+        $middleware->alias([
+            'workspace.resolve' => \App\Http\Middleware\ResolveActiveWorkspace::class,
+            'workspace.role' => \App\Http\Middleware\EnsureWorkspaceRole::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

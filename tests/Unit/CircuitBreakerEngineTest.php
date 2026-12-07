@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Enums\CircuitState;
+use App\Enums\DecisionAction;
+use App\Enums\Department;
+use App\Enums\TicketStatus;
+use App\Enums\TicketType;
+use App\Models\Member;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Services\CircuitBreakerEngine;
+use App\Services\DigestReleaseService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class CircuitBreakerEngineTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_after_hours_pseudo_urgent_is_throttled_to_morning_digest_and_released_in_daytime(): void
+    {
+        config()->set('services.jev.api_key', '');
+
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+            'simulated_clock' => '22:30',
+        ]);
+        $creative = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::CREATIVE,
+            'skills' => ['ui', 'banner'],
+        ]);
+        $ticket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REVISION,
+            'title' => 'Urgent banget ganti warna banner malam ini',
+            'description' => 'Tolong ubah warna banner promo sebelum besok.',
+        ]);
+
+        $engine = app(CircuitBreakerEngine::class);
+        $log = $engine->routeTicket($ticket);
+
+        $this->assertSame(DecisionAction::THROTTLE, $log->action);
+        $this->assertSame(TicketStatus::QUEUED_DIGEST, $ticket->fresh()->status);
+        $this->assertSame(1, $creative->fresh()->protected_count);
+
+        // Move clock to 10:30 daytime and release digest
+        $workspace->update(['simulated_clock' => '10:30']);
+        $ticket->update(['scheduled_release_at' => now()->subMinute()]);
+
+        $released = app(DigestReleaseService::class)->releaseDueIfWorkHours($workspace->fresh());
+        $this->assertSame(1, $released);
+        $this->assertSame(TicketStatus::ASSIGNED, $ticket->fresh()->status);
+        $this->assertSame($creative->id, $ticket->fresh()->assigned_member_id);
+    }
+
+    public function test_after_hours_critical_blocker_routes_to_standby_or_escalates_to_lead(): void
+    {
+        config()->set('services.jev.api_key', '');
+
+        $workspace = Workspace::factory()->create(['simulated_clock' => '22:30']);
+        $primary = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'is_standby' => false,
+        ]);
+        $standby = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'is_standby' => true,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+
+        $critical = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::INCIDENT,
+            'title' => 'Payment checkout error 500 production down',
+        ]);
+
+        $engine = app(CircuitBreakerEngine::class);
+        $log = $engine->routeTicket($critical);
+
+        $this->assertSame($standby->id, $critical->fresh()->assigned_member_id);
+        $this->assertSame(TicketStatus::ASSIGNED, $critical->fresh()->status);
+        $this->assertContains($log->action, [DecisionAction::ALLOW, DecisionAction::REROUTE]);
+
+        // If no healthy standby exists, escalate to lead
+        $standby->update(['circuit_state' => CircuitState::OPEN]);
+        $secondCritical = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::INCIDENT,
+            'title' => 'Checkout gateway timeout down total',
+        ]);
+
+        $escalatedLog = $engine->routeTicket($secondCritical);
+        $this->assertSame(DecisionAction::ESCALATE_LEAD, $escalatedLog->action);
+        $this->assertSame(TicketStatus::ESCALATED_LEAD, $secondCritical->fresh()->status);
+    }
+
+    public function test_daytime_sticky_revision_queues_for_break_during_deep_focus_and_trips_circuit_when_overloaded(): void
+    {
+        config()->set('services.jev.api_key', '');
+
+        $workspace = Workspace::factory()->create([
+            'simulated_clock' => '10:30',
+            'amber_threshold' => 65,
+            'red_threshold' => 85,
+            'cooldown_minutes' => 30,
+        ]);
+        $senior = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'deep_focus_until' => now()->addMinutes(40),
+            'active_load_pct' => 70,
+            'circuit_state' => CircuitState::HALF_OPEN,
+        ]);
+        $parent = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'assigned_member_id' => $senior->id,
+            'status' => TicketStatus::IN_PROGRESS,
+            'cognitive_weight' => 4,
+        ]);
+
+        // Sticky revision during Deep Focus goes to queued_break
+        $revision = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'parent_ticket_id' => $parent->id,
+            'ticket_type' => TicketType::REVISION,
+            'title' => 'Ganti teks label tombol checkout',
+        ]);
+
+        $engine = app(CircuitBreakerEngine::class);
+        $revLog = $engine->routeTicket($revision);
+
+        $this->assertSame(DecisionAction::ALLOW, $revLog->action);
+        $this->assertSame(TicketStatus::QUEUED_BREAK, $revision->fresh()->status);
+        $this->assertSame($senior->id, $revision->fresh()->assigned_member_id);
+
+        // Heavy daytime bug reroutes to healthy peer when available
+        $peer = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'active_load_pct' => 15,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+        $bug = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::BUG,
+            'title' => 'Bug query database halaman checkout',
+        ]);
+
+        $bugLog = $engine->routeTicket($bug);
+        $this->assertSame(DecisionAction::REROUTE, $bugLog->action);
+        $this->assertSame($peer->id, $bug->fresh()->assigned_member_id);
+
+        // If no CLOSED peer exists and load crosses red_threshold, trip circuit and park non-critical ticket
+        $peer->update(['circuit_state' => CircuitState::OPEN, 'active_load_pct' => 90]);
+        $senior->update(['active_load_pct' => 80, 'circuit_state' => CircuitState::HALF_OPEN]);
+
+        $parkedTicket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::BUG,
+            'title' => 'Bug kecil tampilan tabel laporan',
+        ]);
+        $tripLog = $engine->routeTicket($parkedTicket);
+
+        $this->assertSame(DecisionAction::TRIP_CIRCUIT, $tripLog->action);
+        $this->assertSame(TicketStatus::PARKED_CIRCUIT, $parkedTicket->fresh()->status);
+        $this->assertSame(CircuitState::OPEN, $senior->fresh()->circuit_state);
+        $this->assertNotNull($senior->fresh()->circuit_tripped_until);
+
+        // Manual Override assigns directly and logs lead reason
+        $lead = User::factory()->create();
+        $overrideLog = $engine->applyManualOverride($parkedTicket->fresh(), $peer, $lead, 'Urgent review oleh Lead.');
+        $this->assertSame(TicketStatus::ASSIGNED, $parkedTicket->fresh()->status);
+        $this->assertSame($peer->id, $parkedTicket->fresh()->assigned_member_id);
+        $this->assertSame($lead->id, $overrideLog->overridden_by_user_id);
+    }
+}
