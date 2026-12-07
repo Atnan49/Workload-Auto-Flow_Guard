@@ -14,57 +14,44 @@ class WorkspaceContext
     public function current(): Workspace
     {
         $user = Auth::user();
-
-        if ($user !== null) {
-            if (session()->has('active_workspace_id')) {
-                $matched = Workspace::where('id', session('active_workspace_id'))
-                    ->where(function ($query) use ($user): void {
-                        $query->where('owner_user_id', $user->id)
-                            ->orWhereHas('members', fn ($mq) => $mq->where('user_id', $user->id));
-                    })
-                    ->first();
-
-                if ($matched !== null) {
-                    return $matched;
-                }
-            }
-
-            $owned = Workspace::where('owner_user_id', $user->id)->first();
-            if ($owned !== null) {
-                session(['active_workspace_id' => $owned->id]);
-
-                return $owned;
-            }
-
-            $memberWorkspace = Member::where('user_id', $user->id)->first()?->workspace;
-            if ($memberWorkspace !== null) {
-                session(['active_workspace_id' => $memberWorkspace->id]);
-
-                return $memberWorkspace;
-            }
+        if ($user === null) {
+            abort(401, 'Silakan masuk terlebih dahulu untuk mengakses workspace.');
         }
 
         if (session()->has('active_workspace_id')) {
-            $demoWorkspace = Workspace::where('id', session('active_workspace_id'))
-                ->where('is_demo', true)
+            $matched = Workspace::where('id', session('active_workspace_id'))
+                ->where(function ($query) use ($user): void {
+                    $query->where('owner_user_id', $user->id)
+                        ->orWhereHas('members', fn ($mq) => $mq->where('user_id', $user->id));
+                })
                 ->first();
 
-            if ($demoWorkspace !== null) {
-                return $demoWorkspace;
+            if ($matched !== null) {
+                return $matched;
             }
         }
 
-        abort(401, 'Silakan masuk terlebih dahulu untuk mengakses workspace.');
+        $owned = Workspace::where('owner_user_id', $user->id)->first();
+        if ($owned !== null) {
+            session(['active_workspace_id' => $owned->id]);
+
+            return $owned;
+        }
+
+        $memberWorkspace = Member::where('user_id', $user->id)->first()?->workspace;
+        if ($memberWorkspace !== null) {
+            session(['active_workspace_id' => $memberWorkspace->id]);
+
+            return $memberWorkspace;
+        }
+
+        abort(401, 'Workspace tidak ditemukan untuk akun ini.');
     }
 
     public function canPerform(UserRole ...$roles): bool
     {
-        $workspace = $this->current();
+        $this->current();
         $user = Auth::user();
-
-        if ($workspace->is_demo && $user === null) {
-            return true;
-        }
 
         if ($user === null) {
             return false;
@@ -75,10 +62,5 @@ class WorkspaceContext
         }
 
         return in_array($user->role, $roles, true);
-    }
-
-    public function setSimulatedClock(Workspace $workspace, ?string $clock): void
-    {
-        $workspace->update(['simulated_clock' => $clock ?: null]);
     }
 }

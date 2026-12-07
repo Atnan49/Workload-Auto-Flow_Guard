@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Models\Workspace;
 use App\Services\WorkspaceContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -19,12 +18,7 @@ class ResolveActiveWorkspace
 
     public function handle(Request $request, Closure $next): Response
     {
-        $hasDemoSession = $request->session()->has('active_workspace_id')
-            && Workspace::where('id', $request->session()->get('active_workspace_id'))
-                ->where('is_demo', true)
-                ->exists();
-
-        if (! Auth::check() && ! $hasDemoSession) {
+        if (! Auth::check()) {
             return redirect()->route('login');
         }
 
