@@ -21,9 +21,7 @@ class WafGuardTestAccountsSeeder extends Seeder
             return;
         }
 
-        $password = Hash::make('WafGuard#2026');
-
-        // 1. Buat empat akun pengguna
+        // 1. Buat empat akun testing
         $accounts = [
             [
                 'name' => 'Team Lead',
@@ -66,17 +64,17 @@ class WafGuardTestAccountsSeeder extends Seeder
         $users = [];
 
         foreach ($accounts as $account) {
-            $users[$account['email']] = User::updateOrCreate(
+            $users[$account['email']] = User::firstOrCreate(
                 ['email' => $account['email']],
                 [
                     'name' => $account['name'],
-                    'password' => $password,
+                    'password' => Hash::make('WafGuard#2026'),
                     'role' => $account['role'],
                 ]
             );
         }
 
-        // 2. Buat workspace utama jika belum tersedia
+        // 2. Buat satu workspace
         $workspace = Workspace::firstOrCreate(
             ['slug' => 'wafguard-ops'],
             [
@@ -94,7 +92,7 @@ class WafGuardTestAccountsSeeder extends Seeder
             ]
         );
 
-        // 3. Hubungkan akun dengan member workspace
+        // 3. Buat member untuk setiap akun
         foreach ($accounts as $account) {
             $user = $users[$account['email']];
 
