@@ -98,11 +98,17 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
             }
         }"
         @wafguard-theme-changed.window="theme = $event.detail"
+        x-on:livewire:navigated.window="mobileMenuOpen = false"
         class="min-h-screen antialiased transition-colors duration-200"
     >
         {{-- Top Navigation Bar --}}
-        <header class="wg-topbar sticky top-0 z-40">
-            <div class="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+        <header
+            class="sticky top-0 z-40 {{ $isLanding ? '' : 'wg-topbar' }}"
+            @if($isLanding)
+                style="background-color: var(--wg-surface); border-bottom: 1px solid var(--wg-landing-rule);"
+            @endif
+        >
+            <div class="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 {{ $isLanding ? 'px-5 sm:px-10 lg:px-[120px]' : 'px-4 sm:px-6 lg:px-10' }}">
                 {{-- Brand Lockup --}}
                 <div class="flex items-center gap-3 min-w-0">
                     <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2.5 shrink-0">
@@ -126,18 +132,11 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         </span>
                     </a>
 
-                    @if($isLanding)
-                        <span
-                            class="hidden sm:inline-flex items-center rounded px-2.5 py-1 text-[11px] font-semibold"
-                            style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);"
-                        >
-                            SDG 3 | Wellbeing
-                        </span>
-                    @elseif($isAuthPage)
+                    @if($isAuthPage)
                         <span class="hidden sm:inline text-[13px] font-medium" style="color: var(--wg-text-secondary);">
                             Akses Workspace
                         </span>
-                    @else
+                    @elseif(! $isLanding)
                         <span
                             class="hidden sm:inline-flex items-center rounded px-2.5 py-1 text-[11px] font-semibold truncate max-w-[160px]"
                             style="background-color: var(--wg-subtle); color: var(--wg-text-secondary);"
@@ -148,19 +147,13 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                 </div>
 
                 {{-- Center Navigation by Surface Type --}}
-                @if($isLanding)
-                    <nav class="hidden md:flex items-center wg-segmented">
-                        <a href="#cara-kerja" class="wg-segmented-item">Cara Kerja</a>
-                        <a href="#arsitektur-jev" class="wg-segmented-item">Arsitektur Jev</a>
-                        <a href="#alur-3-langkah" class="wg-segmented-item">Alur 3 Langkah</a>
-                    </nav>
-                @elseif($isOnboarding)
+                @if($isOnboarding)
                     <div class="hidden md:flex items-center wg-segmented">
                         <span class="wg-segmented-item text-[11px] font-semibold">1. Akun Email (Selesai)</span>
                         <span class="wg-segmented-item wg-segmented-item-active text-[11px] font-semibold">2. Tambah Anggota Tim</span>
                         <a href="{{ route('control-room') }}" wire:navigate class="wg-segmented-item text-[11px]">3. Control Room</a>
                     </div>
-                @elseif(! $isAuthPage && ! $isGuestPortal)
+                @elseif(! $isLanding && ! $isAuthPage && ! $isGuestPortal)
                     <nav class="hidden lg:flex items-center wg-segmented" aria-label="Navigasi Utama">
                         @foreach($navItems as $item)
                             @if($item['visible'])
@@ -183,14 +176,41 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                 {{-- Right Utilities --}}
                 <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                     @if($isLanding)
-                        <a href="{{ route('login') }}" wire:navigate class="wg-btn-secondary py-2 px-3.5 text-xs sm:text-[13px]">
-                            Masuk
-                        </a>
-                        <a href="{{ route('register') }}" wire:navigate class="wg-btn-primary py-2 px-4 text-xs sm:text-[13px]">
-                            Daftar Gratis
-                        </a>
+                        <nav class="hidden md:flex items-center gap-8" aria-label="Navigasi Landing">
+                            <a href="#cara-kerja" class="text-sm font-medium hover:opacity-75" style="color: var(--wg-text-secondary);">
+                                Cara Kerja
+                            </a>
+                            <a href="#integrasi" class="text-sm font-medium hover:opacity-75" style="color: var(--wg-text-secondary);">
+                                Integrasi
+                            </a>
+                            <a href="{{ route('portal') }}" wire:navigate class="text-sm font-medium hover:opacity-75" style="color: var(--wg-text-secondary);">
+                                Portal Lapor
+                            </a>
+                            <a
+                                href="{{ route('login') }}"
+                                wire:navigate
+                                class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold hover:opacity-90"
+                                style="background-color: var(--wg-landing-alt); color: var(--wg-text-primary); border: 1px solid var(--wg-border);"
+                            >
+                                Masuk
+                            </a>
+                        </nav>
+
+                        <button
+                            type="button"
+                            @click="mobileMenuOpen = !mobileMenuOpen"
+                            :aria-expanded="mobileMenuOpen.toString()"
+                            class="md:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer"
+                            style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
+                            aria-label="Buka menu navigasi"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                <path x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
                     @elseif($isAuthPage)
-                        <a href="{{ route('home') }}" wire:navigate class="wg-btn-secondary py-2 px-3.5 text-xs sm:text-[13px]">
+                        <a href="{{ route('home') }}" wire:navigate class="hidden sm:inline-flex wg-btn-secondary py-2 px-3.5 text-[13px]">
                             Kembali ke Beranda
                         </a>
                         <a
@@ -201,6 +221,19 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         >
                             Portal Pelapor &gt;
                         </a>
+                        <button
+                            type="button"
+                            @click="mobileMenuOpen = !mobileMenuOpen"
+                            :aria-expanded="mobileMenuOpen.toString()"
+                            class="sm:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer"
+                            style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
+                            aria-label="Buka menu navigasi"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                <path x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
                     @else
                         {{-- Standby / Guard Mode Pill --}}
                         @if(! $isOnboarding && ! $isGuestPortal)
@@ -318,7 +351,88 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
             </div>
 
             {{-- Mobile Drawer (Alpine.js) --}}
-            @if(! $isLanding && ! $isAuthPage && ! $isGuestPortal)
+            @if($isLanding)
+                <div
+                    x-show="mobileMenuOpen"
+                    x-transition
+                    x-cloak
+                    @click.outside="mobileMenuOpen = false"
+                    class="md:hidden border-t px-5 py-4 space-y-2"
+                    style="background-color: var(--wg-surface); border-color: var(--wg-landing-rule);"
+                >
+                    <a
+                        href="#cara-kerja"
+                        @click="mobileMenuOpen = false"
+                        class="block rounded-lg px-3 py-2.5 text-sm font-medium"
+                        style="color: var(--wg-text-primary);"
+                    >
+                        Cara Kerja
+                    </a>
+                    <a
+                        href="#integrasi"
+                        @click="mobileMenuOpen = false"
+                        class="block rounded-lg px-3 py-2.5 text-sm font-medium"
+                        style="color: var(--wg-text-primary);"
+                    >
+                        Integrasi
+                    </a>
+                    <a
+                        href="{{ route('portal') }}"
+                        wire:navigate
+                        @click="mobileMenuOpen = false"
+                        class="block rounded-lg px-3 py-2.5 text-sm font-medium"
+                        style="color: var(--wg-text-primary);"
+                    >
+                        Portal Lapor
+                    </a>
+                    <div class="grid grid-cols-2 gap-2.5 pt-2 border-t" style="border-color: var(--wg-landing-rule);">
+                        <a
+                            href="{{ route('login') }}"
+                            wire:navigate
+                            @click="mobileMenuOpen = false"
+                            class="wg-btn-secondary py-2.5 text-center text-sm"
+                        >
+                            Masuk
+                        </a>
+                        <a
+                            href="{{ route('register') }}"
+                            wire:navigate
+                            @click="mobileMenuOpen = false"
+                            class="wg-btn-primary py-2.5 text-center text-sm"
+                        >
+                            Buat Workspace
+                        </a>
+                    </div>
+                </div>
+            @elseif($isAuthPage)
+                <div
+                    x-show="mobileMenuOpen"
+                    x-transition
+                    x-cloak
+                    @click.outside="mobileMenuOpen = false"
+                    class="sm:hidden border-t px-4 py-3 space-y-2"
+                    style="background-color: var(--wg-surface); border-color: var(--wg-border);"
+                >
+                    <a
+                        href="{{ route('home') }}"
+                        wire:navigate
+                        @click="mobileMenuOpen = false"
+                        class="block rounded-xl px-3 py-2.5 text-[13px] font-semibold"
+                        style="background-color: var(--wg-canvas); color: var(--wg-text-primary);"
+                    >
+                        Kembali ke Beranda
+                    </a>
+                    <a
+                        href="{{ route('portal') }}"
+                        wire:navigate
+                        @click="mobileMenuOpen = false"
+                        class="block rounded-xl px-3 py-2.5 text-[13px] font-semibold"
+                        style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);"
+                    >
+                        Portal Pelapor &gt;
+                    </a>
+                </div>
+            @elseif(! $isGuestPortal)
                 <div
                     x-show="mobileMenuOpen"
                     x-transition
@@ -357,9 +471,15 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
         </header>
 
         {{-- Main Slot --}}
-        <main class="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-10 pb-24 lg:pb-10">
-            {{ $slot }}
-        </main>
+        @if($isLanding)
+            <main class="w-full overflow-x-hidden">
+                {{ $slot }}
+            </main>
+        @else
+            <main class="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-10 pb-24 lg:pb-10 overflow-x-hidden">
+                {{ $slot }}
+            </main>
+        @endif
 
         {{-- Mobile Bottom Navigation Bar (01b Control Room Mobile) --}}
         @if(! $isLanding && ! $isAuthPage && ! $isOnboarding && ! $isGuestPortal)

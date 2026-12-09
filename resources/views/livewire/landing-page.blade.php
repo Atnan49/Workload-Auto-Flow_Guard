@@ -1,211 +1,191 @@
 {{--
-INSTRUKSI WIBI (Branch: feat/frontend-ui)
----------------------------------------------------------------------------
-Tampilan halaman `/` (LandingPage) — bebas data tenant/pendaftar publik.
+Tampilan halaman `/` mengikuti frame FigCraft `02d - Landing Minimalist (/)` — bebas data tenant publik & responsif untuk mobile.
 --}}
-<div class="space-y-8 py-4">
-    {{-- Hero Split Showcase --}}
-    <section id="cara-kerja" class="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-        {{-- Left Column --}}
-        <div class="space-y-6 lg:col-span-5">
-            <div class="space-y-4">
-                <span
-                    class="inline-flex items-center rounded-lg px-3 py-1 text-[11px] font-semibold tracking-tight"
-                    style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);"
+<div class="w-full" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">
+    {{-- Hero Split Section --}}
+    <section class="mx-auto max-w-[1440px] px-5 py-12 sm:px-10 sm:py-16 lg:px-[120px] lg:py-[104px]">
+        <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-16">
+            {{-- Hero Left Editorial --}}
+            <div class="space-y-6 lg:col-span-6">
+                <h1
+                    class="text-[40px] sm:text-[54px] lg:text-[64px] font-semibold leading-[1.12] tracking-tight"
+                    style="color: var(--wg-text-primary);"
                 >
-                    Techcomfest 2027 | Digital Wellbeing
-                </span>
-
-                <h1 class="text-3xl sm:text-[34px] font-semibold leading-tight tracking-tight" style="color: var(--wg-text-primary);">
-                    Lindungi Fokus Tim Tanpa Melewatkan Insiden Kritis
+                    Workload<br>Auto-Flow
                 </h1>
 
-                <p class="text-[15px] sm:text-base leading-relaxed" style="color: var(--wg-text-secondary);">
-                    WafGuard memadukan AI Gatekeeper Jev dan pelindung kapasitas real-time agar laporan operasional tidak menumpuk di satu anggota.
+                <p
+                    class="max-w-lg text-[15px] sm:text-base leading-[26px]"
+                    style="color: var(--wg-text-secondary);"
+                >
+                    Pelindung kapasitas kerja tim agar insiden kritis langsung tertangani tanpa mengganggu jam fokus dan istirahat.
                 </p>
 
-                <div class="flex flex-wrap items-center gap-3 pt-1">
-                    <a href="{{ route('register') }}" wire:navigate class="wg-btn-primary px-5 py-3">
-                        Buat Workspace Tim (Email)
-                    </a>
-                    <a href="{{ route('login') }}" wire:navigate class="wg-btn-secondary px-5 py-3">
-                        Masuk ke Akun &gt;
-                    </a>
-                </div>
-            </div>
-
-            {{-- Quick Launch / Onboarding Card --}}
-            <div id="alur-3-langkah" class="wg-panel p-5 space-y-4">
-                <div class="flex items-center justify-between gap-2">
-                    <h2 class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                        Mulai Workspace Baru dalam Hitungan Menit
-                    </h2>
-                    <span class="text-[11px] font-semibold" style="color: var(--wg-brand-soft-text);">
-                        Alur Kerja Nyata
-                    </span>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div class="flex flex-wrap items-center gap-5 sm:gap-6 pt-2">
                     <a
                         href="{{ route('register') }}"
                         wire:navigate
-                        class="rounded-xl p-3 transition block"
-                        style="background-color: var(--wg-brand-soft); border: 1px solid color-mix(in srgb, var(--wg-brand) 25%, transparent);"
+                        class="inline-flex items-center justify-center rounded-lg px-6 py-3 text-sm font-semibold text-white transition hover:opacity-95"
+                        style="background-color: #0066CC;"
                     >
-                        <div class="text-[12px] font-semibold" style="color: var(--wg-text-primary);">1. Daftar Email</div>
-                        <div class="mt-0.5 text-[11px]" style="color: var(--wg-text-secondary);">Buat workspace tim</div>
-                        <div class="mt-1 text-[10px] font-semibold" style="color: var(--wg-brand-soft-text);">Aktif instan tanpa OTP</div>
+                        Buat Workspace
                     </a>
-
-                    <div class="wg-inset p-3">
-                        <div class="text-[12px] font-semibold" style="color: var(--wg-text-primary);">2. Tambah Anggota</div>
-                        <div class="mt-0.5 text-[11px]" style="color: var(--wg-text-secondary);">Atur divisi &amp; skill</div>
-                        <div class="mt-1 text-[10px]" style="color: var(--wg-text-secondary);">Onboarding tim pertama</div>
-                    </div>
-
-                    <div class="wg-inset p-3">
-                        <div class="text-[12px] font-semibold" style="color: var(--wg-text-primary);">3. Bagikan /lapor</div>
-                        <div class="mt-0.5 text-[11px]" style="color: var(--wg-text-secondary);">Portal &amp; Webhook HMAC</div>
-                        <div class="mt-1 text-[10px]" style="color: var(--wg-text-secondary);">Jev &amp; Guard aktif 24/7</div>
-                    </div>
-                </div>
-
-                <div class="flex flex-col sm:flex-row gap-2.5">
-                    <a href="{{ route('register') }}" wire:navigate class="wg-btn-primary flex-1 py-2.5 text-center">
-                        Daftar Sekarang dengan Email Kerja
-                    </a>
-                    <a href="{{ route('portal') }}" wire:navigate class="wg-btn-secondary py-2.5 text-center">
-                        Portal Pelaporan
+                    <a
+                        href="{{ route('portal') }}"
+                        wire:navigate
+                        class="inline-flex items-center text-sm font-semibold transition hover:opacity-75"
+                        style="color: var(--wg-text-primary);"
+                    >
+                        Buka Portal Lapor
                     </a>
                 </div>
             </div>
-        </div>
 
-        {{-- Right Column: Arsitektur Sistem WafGuard 4 Tahap & 3 Ambang Sirkuit --}}
-        <div id="arsitektur-jev" class="wg-panel p-5 sm:p-6 space-y-5 lg:col-span-7">
-            <div class="flex items-center justify-between gap-3 border-b pb-3.5" style="border-color: var(--wg-border);">
-                <div>
-                    <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                        Arsitektur Sistem WafGuard
-                    </h2>
-                    <p class="text-[12px]" style="color: var(--wg-text-secondary);">
-                        Alur proteksi kognitif dari laporan masuk hingga eksekusi terisolasi
-                    </p>
-                </div>
-                <span
-                    class="inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold shrink-0"
-                    style="background-color: var(--wg-closed-bg); color: var(--wg-closed);"
+            {{-- Hero Cute Blue Buddy --}}
+            <div class="flex justify-center lg:col-span-6 lg:justify-end">
+                <img
+                    src="{{ asset('images/jev-buddy.svg') }}"
+                    alt="Ilustrasi Jev AI Guardian"
+                    class="h-auto w-full max-w-[320px] sm:max-w-[420px] lg:max-w-[480px] select-none"
+                    width="480"
+                    height="420"
                 >
-                    Jev Engine Live
-                </span>
-            </div>
-
-            {{-- 4 Tahap Pipeline --}}
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="wg-inset p-4 space-y-1">
-                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">01 | INTAKE MULTI-KANAL</div>
-                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Portal Publik, Meja CS &amp; Webhook</div>
-                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                        Menampung laporan dari pelapor eksternal, eskalasi CS, dan integrasi webhook tanpa membocorkan beban internal.
-                    </p>
-                </div>
-
-                <div class="wg-inset p-4 space-y-1">
-                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">02 | EVALUASI JEV AI</div>
-                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Skor Probabilitas Terstruktur</div>
-                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                        Menilai urgensi blocker, pelanggaran jam pemulihan, bobot kognitif, dan kecocokan keahlian lintas divisi.
-                    </p>
-                </div>
-
-                <div class="wg-inset p-4 space-y-1">
-                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">03 | HUMAN CIRCUIT BREAKER</div>
-                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Tahan, Alihkan, atau Putus Arus</div>
-                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                        Menahan tugas non-kritis ke Morning Digest, mengalihkan ke rekan sehat, atau memicu Cooldown saat ambang tercapai.
-                    </p>
-                </div>
-
-                <div class="wg-inset p-4 space-y-1">
-                    <div class="text-[11px] font-semibold font-mono" style="color: var(--wg-brand-soft-text);">04 | ROUTING &amp; JEJAK AUDIT</div>
-                    <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">Focus Workspace &amp; Transparansi</div>
-                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                        Setiap keputusan mencatat snapshot kondisi tim, confidence score, dan mendukung Manual Override Lead.
-                    </p>
-                </div>
-            </div>
-
-            {{-- 3 Ambang Sirkuit --}}
-            <div class="space-y-2.5">
-                <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                    3 Ambang Sirkuit Pelindung Beban
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-closed-bg);">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold" style="color: var(--wg-closed);">CLOSED</span>
-                            <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-closed);">&lt; 65%</span>
-                        </div>
-                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
-                            Kapasitas sehat dan siap menerima penugasan langsung.
-                        </p>
-                    </div>
-
-                    <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-amber-bg);">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold" style="color: var(--wg-amber);">HALF-OPEN</span>
-                            <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-amber);">65–84%</span>
-                        </div>
-                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
-                            Beban padat atau Deep Focus; tugas berat dialihkan ke rekan sehat.
-                        </p>
-                    </div>
-
-                    <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-open-bg);">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold" style="color: var(--wg-open);">OPEN</span>
-                            <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-open);">&gt;= 85%</span>
-                        </div>
-                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
-                            Arus tugas diputus otomatis dan masuk fase Cooldown pemulihan.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="wg-inset px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
-                <span style="color: var(--wg-text-secondary);">
-                    TypeSafe AI System One + Fallback Deterministik
-                </span>
-                <span style="color: var(--wg-closed);">SDG 3 Digital Wellbeing</span>
             </div>
         </div>
     </section>
 
-    {{-- Bottom 3 Pillar Cards --}}
-    <section class="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div class="wg-card p-5 space-y-2">
-            <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">01 | GATEKEEPER AI</div>
-            <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">Perlindungan Fokus Otomatis</h3>
-            <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                Jev menahan laporan rutin dan mencegah kelelahan digital sebelum ambang terlampaui.
-            </p>
-        </div>
+    {{-- Rule 1 & Section Cara Kerja Asymmetric --}}
+    <section
+        id="cara-kerja"
+        class="border-t"
+        style="background-color: var(--wg-landing-alt); border-color: var(--wg-landing-rule);"
+    >
+        <div class="mx-auto max-w-[1440px] px-5 py-14 sm:px-10 sm:py-20 lg:px-[120px] lg:py-[96px]">
+            <div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-20">
+                {{-- Cara Kerja Lead Column --}}
+                <div class="space-y-4 lg:col-span-5">
+                    <h2
+                        class="text-[24px] sm:text-[28px] font-semibold leading-[36px] tracking-tight"
+                        style="color: var(--wg-text-primary);"
+                    >
+                        Bukan sekadar antrean tiket.
+                    </h2>
+                    <p
+                        class="text-[15px] sm:text-base leading-[26px]"
+                        style="color: var(--wg-text-secondary);"
+                    >
+                        Aplikasi tiket biasa hanya memikirkan laporan cepat habis. WafGuard menjaga batas kognitif manusia di balik layar agar energi tim tetap utuh saat insiden nyata terjadi.
+                    </p>
+                </div>
 
-        <div class="wg-card p-5 space-y-2">
-            <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">02 | UNIFIED TEAM</div>
-            <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">Satu Alur Lintas Divisi</h3>
-            <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                IT, Creative, CS, Operations, dan Finance berkoordinasi tanpa pesan terpecah.
-            </p>
-        </div>
+                {{-- Cara Kerja Editorial Rows --}}
+                <div class="lg:col-span-7 divide-y" style="border-color: var(--wg-landing-rule);">
+                    <div class="pb-6 space-y-2">
+                        <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Satu pintu untuk semua kanal
+                        </h3>
+                        <p class="text-sm leading-[22px]" style="color: var(--wg-text-secondary);">
+                            Laporan dari portal pelanggan, meja CS, dan webhook sistem eksternal masuk ke alur evaluasi yang sama.
+                        </p>
+                    </div>
 
-        <div class="wg-card p-5 space-y-2">
-            <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">03 | AUDIT &amp; WEBHOOK</div>
-            <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">Jejak Keputusan Transparan</h3>
-            <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                Setiap routing dan penundaan dilengkapi skor AI serta endpoint webhook terverifikasi siap integrasi.
-            </p>
+                    <div class="py-6 space-y-2" style="border-color: var(--wg-landing-rule);">
+                        <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Penilaian kontekstual Jev AI
+                        </h3>
+                        <p class="text-sm leading-[22px]" style="color: var(--wg-text-secondary);">
+                            Menilai tingkat bahaya blocker, bobot kognitif, serta batas jam istirahat, dilengkapi cadangan deterministik.
+                        </p>
+                    </div>
+
+                    <div class="pt-6 space-y-2" style="border-color: var(--wg-landing-rule);">
+                        <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Tahan yang rutin, teruskan yang kritis
+                        </h3>
+                        <p class="text-sm leading-[22px]" style="color: var(--wg-text-secondary);">
+                            Gangguan pembayaran atau server mati langsung ditangani; revisi dan permintaan rutin menunggu Morning Digest.
+                        </p>
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
+
+    {{-- Rule 2 & Section Integrasi Asymmetric --}}
+    <section
+        id="integrasi"
+        class="border-t"
+        style="background-color: var(--wg-surface); border-color: var(--wg-landing-rule);"
+    >
+        <div class="mx-auto max-w-[1440px] px-5 py-14 sm:px-10 sm:py-20 lg:px-[120px] lg:py-[96px]">
+            <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-20">
+                {{-- Integrasi Portal Copy --}}
+                <div class="space-y-4 lg:col-span-5">
+                    <h2
+                        class="text-[24px] sm:text-[28px] font-semibold leading-[36px] tracking-tight"
+                        style="color: var(--wg-text-primary);"
+                    >
+                        Pakai portal kami, atau sambungkan website Anda.
+                    </h2>
+                    <p
+                        class="text-[15px] sm:text-base leading-[26px]"
+                        style="color: var(--wg-text-secondary);"
+                    >
+                        Cukup pasang satu tombol dari website perusahaan menuju halaman lapor WafGuard. Jika sudah punya sistem sendiri, kirim laporan dari backend lewat webhook API.
+                    </p>
+                    <div class="pt-2">
+                        <div
+                            class="inline-block max-w-full rounded-lg px-4 py-3 font-mono text-xs font-semibold break-all"
+                            style="background-color: var(--wg-landing-alt); color: var(--wg-text-primary); border: 1px solid var(--wg-border);"
+                        >
+                            https://wafguard.my.id/lapor/slug-tim
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Webhook API Panel --}}
+                <div class="lg:col-span-7">
+                    <div
+                        class="rounded-xl p-6 sm:p-8 space-y-4"
+                        style="background-color: #1D1D1F; border: 1px solid rgba(255, 255, 255, 0.08);"
+                    >
+                        <div class="text-xs font-semibold" style="color: #A1A1A6;">
+                            Webhook Intake API
+                        </div>
+
+                        <div class="font-mono text-sm font-semibold break-all" style="color: #F8F9FB;">
+                            POST /api/webhooks/{slug}/intake
+                        </div>
+
+                        <div class="h-px w-full" style="background-color: rgba(255, 255, 255, 0.12);"></div>
+
+                        <pre class="overflow-x-auto font-mono text-xs leading-[22px]" style="color: #D4D4D8;">X-WafGuard-Secret: &lt;secret_workspace&gt;
+
+{
+  "title": "Checkout 504 Timeout",
+  "description": "Gagal memproses callback pembayaran.",
+  "ticket_type": "incident"
+}</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- Quiet Footer --}}
+    <footer
+        class="border-t"
+        style="background-color: var(--wg-surface); border-color: var(--wg-landing-rule);"
+    >
+        <div class="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-4 px-5 py-7 sm:px-10 lg:px-[120px] text-xs font-medium" style="color: var(--wg-text-secondary);">
+            <span>WafGuard</span>
+            <div class="flex items-center gap-3">
+                <a href="{{ route('login') }}" wire:navigate class="hover:opacity-75">Masuk</a>
+                <span aria-hidden="true">|</span>
+                <a href="{{ route('register') }}" wire:navigate class="hover:opacity-75">Daftar</a>
+                <span aria-hidden="true">|</span>
+                <a href="{{ route('portal') }}" wire:navigate class="hover:opacity-75">Portal Lapor</a>
+            </div>
+        </div>
+    </footer>
 </div>
