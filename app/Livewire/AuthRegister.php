@@ -23,6 +23,11 @@ class AuthRegister extends Component
 {
     use HandlesWorkspaceAuth;
 
+    public function mount(): void
+    {
+        $this->redirectIfAuthenticated();
+    }
+
     public function render(): View
     {
         return view('livewire.auth-login', [

@@ -105,7 +105,10 @@ trait HandlesWorkspaceAuth
         });
 
         session()->regenerate();
-        session(['active_workspace_id' => $workspace->id]);
+        session([
+            'active_workspace_id' => $workspace->id,
+            'auth_last_activity_at' => now()->timestamp,
+        ]);
 
         $this->redirectRoute('onboarding', navigate: true);
     }
@@ -142,13 +145,26 @@ trait HandlesWorkspaceAuth
         if ($workspace) {
             session(['active_workspace_id' => $workspace->id]);
         }
+        session(['auth_last_activity_at' => now()->timestamp]);
 
-        $targetRoute = match ($user->role) {
+        $targetRoute = $this->workspaceHomeRouteFor($user);
+
+        $this->redirectRoute($targetRoute, navigate: true);
+    }
+
+    protected function redirectIfAuthenticated(): void
+    {
+        if (Auth::check()) {
+            $this->redirectRoute($this->workspaceHomeRouteFor(Auth::user()), navigate: true);
+        }
+    }
+
+    protected function workspaceHomeRouteFor(?User $user): string
+    {
+        return match ($user?->role) {
             UserRole::CS => 'cs-desk',
             UserRole::MEMBER => 'workspace',
             default => 'control-room',
         };
-
-        $this->redirectRoute($targetRoute, navigate: true);
     }
 }

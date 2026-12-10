@@ -308,4 +308,39 @@ class FrontendUiTest extends TestCase
             ->assertSee('Beban Puncak 96%')
             ->assertSee('Setelah Proteksi Jev 60%');
     }
+
+    public function test_authenticated_landing_shows_workspace_cta_and_5_minute_idle_timeout_expires_session(): void
+    {
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
+
+        // Within 5-minute window: landing shows Workspace button instead of Masuk, and /login auto-redirects.
+        $this->actingAs($lead)->withSession([
+            'active_workspace_id' => $company->id,
+            'auth_last_activity_at' => now()->subMinutes(3)->timestamp,
+        ]);
+
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertSee('Buka Workspace')
+            ->assertSee('Workspace')
+            ->assertDontSee('Buat Workspace');
+
+        $this->get('/login')->assertRedirect(route('control-room'));
+
+        // After 5+ minutes idle: session expires, protected routes redirect to /login, landing reverts to Masuk.
+        $this->actingAs($lead)->withSession([
+            'active_workspace_id' => $company->id,
+            'auth_last_activity_at' => now()->subMinutes(6)->timestamp,
+        ]);
+
+        $this->get('/control-room')->assertRedirect(route('login'));
+        $this->assertGuest();
+
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertSee('Masuk')
+            ->assertSee('Buat Workspace');
+    }
 }
