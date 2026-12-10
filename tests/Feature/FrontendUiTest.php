@@ -242,4 +242,70 @@ class FrontendUiTest extends TestCase
 
         $this->assertSame('resolved', $ticket->fresh()->status->value);
     }
+
+    public function test_audit_weekly_chart_shows_empty_state_then_computes_real_metrics_from_decision_logs(): void
+    {
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
+
+        $this->actingAs($lead)->withSession(['active_workspace_id' => $company->id]);
+
+        // Empty workspace shows honest empty state and zero hardcoded "-31%" or "2 Jam" values.
+        $this->get('/audit')
+            ->assertStatus(200)
+            ->assertSee('Belum ada data keputusan dalam 7 hari terakhir')
+            ->assertSee('0 Jam Terselamatkan')
+            ->assertDontSee('Rata-rata -31% interupsi');
+
+        $ticketA = Ticket::factory()->create(['workspace_id' => $company->id]);
+        $ticketB = Ticket::factory()->create(['workspace_id' => $company->id]);
+
+        DecisionLog::create([
+            'workspace_id' => $company->id,
+            'ticket_id' => $ticketA->id,
+            'decision_source' => DecisionSource::JEV,
+            'action' => DecisionAction::ALLOW,
+            'critical_blocker_prob' => 0.1,
+            'recovery_violation_prob' => 0.1,
+            'cognitive_impact_score' => 40,
+            'sticky_revision_prob' => 0.1,
+            'confidence' => 0.85,
+            'raw_response' => ['test' => true],
+            'state_snapshot' => [
+                'members' => [
+                    ['id' => 1, 'active_load_pct' => 20],
+                ],
+            ],
+            'reason_summary' => 'Beban aman.',
+        ]);
+
+        DecisionLog::create([
+            'workspace_id' => $company->id,
+            'ticket_id' => $ticketB->id,
+            'decision_source' => DecisionSource::JEV,
+            'action' => DecisionAction::THROTTLE,
+            'critical_blocker_prob' => 0.05,
+            'recovery_violation_prob' => 0.88,
+            'cognitive_impact_score' => 60,
+            'sticky_revision_prob' => 0.1,
+            'confidence' => 0.91,
+            'raw_response' => ['test' => true],
+            'state_snapshot' => [
+                'members' => [
+                    ['id' => 1, 'active_load_pct' => 60],
+                ],
+            ],
+            'reason_summary' => 'Ditahan ke Morning Digest.',
+        ]);
+
+        // 1 of 2 decisions protected => -50% interupsi ditahan, 2 Jam Terselamatkan, peak 96%, after protection 60%.
+        $this->get('/audit')
+            ->assertStatus(200)
+            ->assertDontSee('Belum ada data keputusan dalam 7 hari terakhir')
+            ->assertSee('-50% interupsi ditahan')
+            ->assertSee('2 Jam Terselamatkan')
+            ->assertSee('Beban Puncak 96%')
+            ->assertSee('Setelah Proteksi Jev 60%');
+    }
 }

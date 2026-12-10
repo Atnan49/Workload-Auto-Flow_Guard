@@ -99,33 +99,65 @@ Tampilan halaman `/audit` (AuditLog) sesuai 06 - Audit & Wellbeing di UIUXWAFGUA
                 </div>
 
                 <div class="wg-inset p-4">
-                    <div class="grid grid-cols-7 gap-2 items-end h-44 pt-4">
-                        @foreach($weeklyBars as $bar)
-                            <div class="flex flex-col items-center gap-2 h-full justify-end">
-                                <div class="flex items-end gap-1 h-32">
-                                    <div
-                                        class="w-3 rounded-t transition-all"
-                                        style="height: {{ $bar['peak'] }}%; background-color: var(--wg-subtle);"
-                                        title="Beban Puncak: {{ $bar['peak'] }}%"
-                                    ></div>
-                                    <div
-                                        class="w-3 rounded-t transition-all"
-                                        style="height: {{ $bar['protected'] }}%; background-color: {{ $bar['peak'] > 80 ? 'var(--wg-closed)' : '#0066CC' }};"
-                                        title="Setelah Proteksi Jev: {{ $bar['protected'] }}%"
-                                    ></div>
+                    @if($hasWeeklyData)
+                        <div class="grid grid-cols-7 gap-2 items-end h-44 pt-4">
+                            @foreach($weeklyBars as $bar)
+                                <div class="flex flex-col items-center gap-2 h-full justify-end">
+                                    <div class="flex items-end gap-1 h-32">
+                                        <div
+                                            class="w-3 rounded-t transition-all"
+                                            style="height: {{ $bar['peak'] > 0 ? max(6, $bar['peak']) : 0 }}%; background-color: var(--wg-subtle);"
+                                            title="{{ $bar['date'] }}: Beban Puncak {{ $bar['peak'] }}% ({{ $bar['total'] }} keputusan)"
+                                        ></div>
+                                        <div
+                                            class="w-3 rounded-t transition-all"
+                                            style="height: {{ $bar['protected'] > 0 ? max(6, $bar['protected']) : 0 }}%; background-color: {{ $bar['peak'] >= $workspace->red_threshold ? 'var(--wg-closed)' : '#0066CC' }};"
+                                            title="{{ $bar['date'] }}: Setelah Proteksi Jev {{ $bar['protected'] }}%"
+                                        ></div>
+                                    </div>
+                                    <span class="text-[11px] font-semibold" style="color: var(--wg-text-secondary);" title="{{ $bar['date'] }}">
+                                        {{ $bar['day'] }}
+                                    </span>
                                 </div>
-                                <span class="text-[11px] font-semibold" style="color: var(--wg-text-secondary);">
-                                    {{ $bar['day'] }}
-                                </span>
-                            </div>
-                        @endforeach
-                    </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="flex h-44 flex-col items-center justify-center text-center px-4 space-y-1.5">
+                            <p class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
+                                Belum ada data keputusan dalam 7 hari terakhir
+                            </p>
+                            <p class="text-[12px] max-w-xs" style="color: var(--wg-text-secondary);">
+                                Grafik akan terisi otomatis setelah tiket masuk melalui Portal Lapor atau Webhook.
+                            </p>
+                        </div>
+                    @endif
                 </div>
 
-                <div class="rounded-xl p-3.5 flex items-center justify-between gap-2 text-[12px] font-semibold" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
-                    <span>Puncak beban terkendali di bawah ambang {{ $workspace->red_threshold }}%</span>
-                    <span>Rata-rata -31% interupsi</span>
-                </div>
+                @if($hasWeeklyData)
+                    @php
+                        $peakSafe = $maxProtectedPeak < $workspace->red_threshold;
+                    @endphp
+                    <div
+                        class="rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-[12px] font-semibold"
+                        style="background-color: {{ $peakSafe ? 'var(--wg-closed-bg)' : 'var(--wg-amber-bg)' }}; color: {{ $peakSafe ? 'var(--wg-closed)' : 'var(--wg-amber)' }};"
+                    >
+                        <span>
+                            {{ $peakSafe
+                                ? "Puncak beban terkendali di bawah ambang {$workspace->red_threshold}%"
+                                : "Puncak beban menyentuh {$maxProtectedPeak}% (ambang {$workspace->red_threshold}%)" }}
+                        </span>
+                        <span>
+                            {{ $weeklyProtectedCount > 0
+                                ? "-{$interruptionReductionPct}% interupsi ditahan"
+                                : "{$weeklyTotalDecisions} keputusan dipantau" }}
+                        </span>
+                    </div>
+                @else
+                    <div class="rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-[12px] font-semibold" style="background-color: var(--wg-subtle); color: var(--wg-text-secondary);">
+                        <span>Menunggu aktivitas tiket 7 hari</span>
+                        <span>0 interupsi tercatat</span>
+                    </div>
+                @endif
             </div>
 
             <div class="wg-panel p-6 space-y-3">

@@ -169,19 +169,32 @@ class AuditLog extends Component
         $workspace = $this->resolveActiveWorkspace();
         $logs = $this->buildFilteredQuery($workspace->id)->paginate(5);
 
-        $allWorkspaceLogs = DecisionLog::where('workspace_id', $workspace->id)->get();
+        $periodQuery = DecisionLog::where('workspace_id', $workspace->id);
+        if ($this->period === 'today') {
+            $periodQuery->whereDate('created_at', today());
+        } elseif ($this->period === '7d') {
+            $periodQuery->where('created_at', '>=', now()->subDays(7));
+        } elseif ($this->period === '30d') {
+            $periodQuery->where('created_at', '>=', now()->subDays(30));
+        }
+
+        $periodLogs = $periodQuery->get();
         $members = Member::where('workspace_id', $workspace->id)->orderBy('id')->get();
 
-        $nightPrevented = $allWorkspaceLogs->where('action', DecisionAction::THROTTLE)->count();
-        $rerouteCount = $allWorkspaceLogs->where('action', DecisionAction::REROUTE)->count();
-        $burnoutTrips = $allWorkspaceLogs->where('action', DecisionAction::TRIP_CIRCUIT)->count();
-        $totalLogsCount = max(1, $allWorkspaceLogs->count());
-        $overriddenCount = $allWorkspaceLogs->whereNotNull('overridden_at')->count();
-        $accuracyPct = number_format((($totalLogsCount - $overriddenCount) / $totalLogsCount) * 100, 1);
+        $nightPrevented = $periodLogs->where('action', DecisionAction::THROTTLE)->count();
+        $rerouteCount = $periodLogs->where('action', DecisionAction::REROUTE)->count();
+        $burnoutTrips = $periodLogs->where('action', DecisionAction::TRIP_CIRCUIT)->count();
+        $rawTotalLogs = $periodLogs->count();
+        $overriddenCount = $periodLogs->whereNotNull('overridden_at')->count();
+        $accuracyPct = $rawTotalLogs > 0
+            ? number_format((($rawTotalLogs - $overriddenCount) / $rawTotalLogs) * 100, 1)
+            : '0.0';
 
         $avgLoad = $members->avg('active_load_pct') ?? 0;
-        $wellbeingIndex = (int) max(45, min(99, round(100 - ($avgLoad * 0.35) + ($nightPrevented + $rerouteCount) * 2)));
-        $savedHours = max(2, ($nightPrevented + $rerouteCount + $burnoutTrips) * 2);
+        $wellbeingIndex = $members->isEmpty()
+            ? 0
+            : (int) max(0, min(100, round(100 - ($avgLoad * 0.65) + min(15, ($nightPrevented + $rerouteCount) * 2))));
+        $savedHours = ($nightPrevented + $rerouteCount + $burnoutTrips) * 2;
 
         $inspectedLog = $this->inspectedLogId
             ? DecisionLog::with(['ticket', 'targetMember', 'protectedMember', 'overriddenBy'])
@@ -189,15 +202,7 @@ class AuditLog extends Component
                 ->find($this->inspectedLogId)
             : null;
 
-        $weeklyBars = [
-            ['day' => 'Sen', 'peak' => 64, 'protected' => 42],
-            ['day' => 'Sel', 'peak' => 78, 'protected' => 55],
-            ['day' => 'Rab', 'peak' => 72, 'protected' => 48],
-            ['day' => 'Kam', 'peak' => 84, 'protected' => 62],
-            ['day' => 'Jum', 'peak' => 76, 'protected' => 58],
-            ['day' => 'Sab', 'peak' => 38, 'protected' => 24],
-            ['day' => 'Min', 'peak' => 25, 'protected' => 18],
-        ];
+        $weeklyStats = $this->buildWeeklyChartStats($workspace->id, $workspace->timezone ?: 'Asia/Jakarta');
 
         return view('livewire.audit-log', [
             'workspace' => $workspace,
@@ -209,13 +214,112 @@ class AuditLog extends Component
             'accuracyPct' => $accuracyPct,
             'wellbeingIndex' => $wellbeingIndex,
             'savedHours' => $savedHours,
-            'totalLogsCount' => $allWorkspaceLogs->count(),
-            'nonOverriddenCount' => $allWorkspaceLogs->count() - $overriddenCount,
+            'totalLogsCount' => $rawTotalLogs,
+            'nonOverriddenCount' => $rawTotalLogs - $overriddenCount,
             'inspectedLog' => $inspectedLog,
-            'weeklyBars' => $weeklyBars,
+            'weeklyBars' => $weeklyStats['bars'],
+            'hasWeeklyData' => $weeklyStats['hasData'],
+            'weeklyTotalDecisions' => $weeklyStats['totalDecisions'],
+            'weeklyProtectedCount' => $weeklyStats['protectedCount'],
+            'interruptionReductionPct' => $weeklyStats['interruptionReductionPct'],
+            'maxProtectedPeak' => $weeklyStats['maxProtectedPeak'],
             'actions' => DecisionAction::cases(),
             'sources' => DecisionSource::cases(),
             'departments' => Department::cases(),
         ]);
+    }
+
+    /**
+     * @return array{
+     *     bars: list<array{day: string, date: string, peak: int, protected: int, total: int}>,
+     *     hasData: bool,
+     *     totalDecisions: int,
+     *     protectedCount: int,
+     *     interruptionReductionPct: int,
+     *     maxProtectedPeak: int
+     * }
+     */
+    private function buildWeeklyChartStats(int $workspaceId, string $timezone): array
+    {
+        $dayLabels = [0 => 'Min', 1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum', 6 => 'Sab'];
+        $today = now($timezone)->startOfDay();
+        $windowStart = $today->copy()->subDays(6);
+
+        $recentLogs = DecisionLog::where('workspace_id', $workspaceId)
+            ->where('created_at', '>=', $windowStart->copy()->utc())
+            ->get();
+
+        $logsByDate = $recentLogs->groupBy(
+            fn (DecisionLog $log): string => $log->created_at
+                ? $log->created_at->copy()->setTimezone($timezone)->toDateString()
+                : $today->toDateString()
+        );
+
+        $bars = [];
+        $totalDecisions = 0;
+        $protectedCount = 0;
+        $maxProtectedPeak = 0;
+
+        for ($offset = 6; $offset >= 0; $offset--) {
+            $date = $today->copy()->subDays($offset);
+            $dateKey = $date->toDateString();
+            $dayLogs = $logsByDate->get($dateKey, collect());
+
+            $dayPeak = 0;
+            $dayProtected = 0;
+
+            foreach ($dayLogs as $log) {
+                $totalDecisions++;
+                $isProtected = in_array($log->action, [
+                    DecisionAction::THROTTLE,
+                    DecisionAction::REROUTE,
+                    DecisionAction::TRIP_CIRCUIT,
+                ], true);
+
+                if ($isProtected) {
+                    $protectedCount++;
+                }
+
+                $snapshotMembers = is_array($log->state_snapshot) ? ($log->state_snapshot['members'] ?? null) : null;
+                $baseMaxLoad = 0;
+                if (is_array($snapshotMembers) && $snapshotMembers !== []) {
+                    foreach ($snapshotMembers as $memberRow) {
+                        $baseMaxLoad = max($baseMaxLoad, (int) ($memberRow['active_load_pct'] ?? 0));
+                    }
+                }
+
+                $impulse = (int) round(((int) $log->cognitive_impact_score) * 0.6);
+                $rawPeak = $baseMaxLoad > 0
+                    ? min(100, $baseMaxLoad + $impulse)
+                    : min(100, max($impulse, (int) $log->cognitive_impact_score));
+
+                // Protected actions deflect the incoming spike so effective load stays at pre-spike base.
+                $afterProtection = $isProtected
+                    ? min($rawPeak, max(0, $baseMaxLoad))
+                    : $rawPeak;
+
+                $dayPeak = max($dayPeak, $rawPeak);
+                $dayProtected = max($dayProtected, $afterProtection);
+            }
+
+            $maxProtectedPeak = max($maxProtectedPeak, $dayProtected);
+
+            $bars[] = [
+                'day' => $dayLabels[$date->dayOfWeek],
+                'date' => $date->format('d M'),
+                'peak' => $dayPeak,
+                'protected' => $dayProtected,
+                'total' => $dayLogs->count(),
+            ];
+        }
+
+        return [
+            'bars' => $bars,
+            'hasData' => $totalDecisions > 0,
+            'totalDecisions' => $totalDecisions,
+            'protectedCount' => $protectedCount,
+            'interruptionReductionPct' => $totalDecisions > 0 ? (int) round(($protectedCount / $totalDecisions) * 100) : 0,
+            'maxProtectedPeak' => $maxProtectedPeak,
+        ];
     }
 }
