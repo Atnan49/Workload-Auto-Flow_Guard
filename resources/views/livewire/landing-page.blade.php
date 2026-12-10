@@ -1,6 +1,14 @@
 {{--
 Tampilan halaman `/` mengikuti frame FigCraft `02d - Landing Minimalist (/)` — bebas data tenant publik & responsif untuk mobile.
 --}}
+@php
+    $landingUser = auth()->user();
+    $landingWorkspaceRoute = match ($landingUser?->role?->value) {
+        'cs' => 'cs-desk',
+        'member' => 'workspace',
+        default => 'control-room',
+    };
+@endphp
 <div class="w-full" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">
     {{-- Hero Split Section --}}
     <section class="mx-auto max-w-[1440px] px-5 py-12 sm:px-10 sm:py-16 lg:px-[120px] lg:py-[104px]">
@@ -22,14 +30,25 @@ Tampilan halaman `/` mengikuti frame FigCraft `02d - Landing Minimalist (/)` —
                 </p>
 
                 <div class="flex flex-wrap items-center gap-5 sm:gap-6 pt-2">
-                    <a
-                        href="{{ route('register') }}"
-                        wire:navigate
-                        class="inline-flex items-center justify-center rounded-lg px-6 py-3 text-sm font-semibold text-white transition hover:opacity-95"
-                        style="background-color: #0066CC;"
-                    >
-                        Buat Workspace
-                    </a>
+                    @if($landingUser)
+                        <a
+                            href="{{ route($landingWorkspaceRoute) }}"
+                            wire:navigate
+                            class="inline-flex items-center justify-center rounded-lg px-6 py-3 text-sm font-semibold text-white transition hover:opacity-95"
+                            style="background-color: #0066CC;"
+                        >
+                            Buka Workspace
+                        </a>
+                    @else
+                        <a
+                            href="{{ route('register') }}"
+                            wire:navigate
+                            class="inline-flex items-center justify-center rounded-lg px-6 py-3 text-sm font-semibold text-white transition hover:opacity-95"
+                            style="background-color: #0066CC;"
+                        >
+                            Buat Workspace
+                        </a>
+                    @endif
                     <a
                         href="{{ route('portal') }}"
                         wire:navigate
@@ -180,11 +199,17 @@ Tampilan halaman `/` mengikuti frame FigCraft `02d - Landing Minimalist (/)` —
         <div class="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-4 px-5 py-7 sm:px-10 lg:px-[120px] text-xs font-medium" style="color: var(--wg-text-secondary);">
             <span>WafGuard</span>
             <div class="flex items-center gap-3">
-                <a href="{{ route('login') }}" wire:navigate class="hover:opacity-75">Masuk</a>
-                <span aria-hidden="true">|</span>
-                <a href="{{ route('register') }}" wire:navigate class="hover:opacity-75">Daftar</a>
-                <span aria-hidden="true">|</span>
-                <a href="{{ route('portal') }}" wire:navigate class="hover:opacity-75">Portal Lapor</a>
+                @if($landingUser)
+                    <a href="{{ route($landingWorkspaceRoute) }}" wire:navigate class="hover:opacity-75">Workspace</a>
+                    <span aria-hidden="true">|</span>
+                    <a href="{{ route('portal') }}" wire:navigate class="hover:opacity-75">Portal Lapor</a>
+                @else
+                    <a href="{{ route('login') }}" wire:navigate class="hover:opacity-75">Masuk</a>
+                    <span aria-hidden="true">|</span>
+                    <a href="{{ route('register') }}" wire:navigate class="hover:opacity-75">Daftar</a>
+                    <span aria-hidden="true">|</span>
+                    <a href="{{ route('portal') }}" wire:navigate class="hover:opacity-75">Portal Lapor</a>
+                @endif
             </div>
         </div>
     </footer>

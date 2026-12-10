@@ -50,6 +50,11 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
     };
     $userDisplay = $user ? "{$user->name} | {$userRoleLabel}" : 'Masuk Tim';
     $userInitial = mb_strtoupper(mb_substr($user?->name ?? 'W', 0, 1));
+    $workspaceHomeRoute = match ($user?->role?->value) {
+        'cs' => 'cs-desk',
+        'member' => 'workspace',
+        default => 'control-room',
+    };
 
     $navItems = [
         ['route' => 'control-room', 'label' => 'Control Room', 'short' => 'Control', 'visible' => true],
@@ -186,14 +191,25 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                             <a href="{{ route('portal') }}" wire:navigate class="text-sm font-medium hover:opacity-75" style="color: var(--wg-text-secondary);">
                                 Portal Lapor
                             </a>
-                            <a
-                                href="{{ route('login') }}"
-                                wire:navigate
-                                class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold hover:opacity-90"
-                                style="background-color: var(--wg-landing-alt); color: var(--wg-text-primary); border: 1px solid var(--wg-border);"
-                            >
-                                Masuk
-                            </a>
+                            @if($user)
+                                <a
+                                    href="{{ route($workspaceHomeRoute) }}"
+                                    wire:navigate
+                                    class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-white hover:opacity-95"
+                                    style="background-color: #0066CC;"
+                                >
+                                    Workspace
+                                </a>
+                            @else
+                                <a
+                                    href="{{ route('login') }}"
+                                    wire:navigate
+                                    class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold hover:opacity-90"
+                                    style="background-color: var(--wg-landing-alt); color: var(--wg-text-primary); border: 1px solid var(--wg-border);"
+                                >
+                                    Masuk
+                                </a>
+                            @endif
                         </nav>
 
                         <button
@@ -385,23 +401,34 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                     >
                         Portal Lapor
                     </a>
-                    <div class="grid grid-cols-2 gap-2.5 pt-2 border-t" style="border-color: var(--wg-landing-rule);">
-                        <a
-                            href="{{ route('login') }}"
-                            wire:navigate
-                            @click="mobileMenuOpen = false"
-                            class="wg-btn-secondary py-2.5 text-center text-sm"
-                        >
-                            Masuk
-                        </a>
-                        <a
-                            href="{{ route('register') }}"
-                            wire:navigate
-                            @click="mobileMenuOpen = false"
-                            class="wg-btn-primary py-2.5 text-center text-sm"
-                        >
-                            Buat Workspace
-                        </a>
+                    <div class="{{ $user ? '' : 'grid grid-cols-2 gap-2.5' }} pt-2 border-t" style="border-color: var(--wg-landing-rule);">
+                        @if($user)
+                            <a
+                                href="{{ route($workspaceHomeRoute) }}"
+                                wire:navigate
+                                @click="mobileMenuOpen = false"
+                                class="wg-btn-primary block w-full py-2.5 text-center text-sm"
+                            >
+                                Buka Workspace
+                            </a>
+                        @else
+                            <a
+                                href="{{ route('login') }}"
+                                wire:navigate
+                                @click="mobileMenuOpen = false"
+                                class="wg-btn-secondary py-2.5 text-center text-sm"
+                            >
+                                Masuk
+                            </a>
+                            <a
+                                href="{{ route('register') }}"
+                                wire:navigate
+                                @click="mobileMenuOpen = false"
+                                class="wg-btn-primary py-2.5 text-center text-sm"
+                            >
+                                Buat Workspace
+                            </a>
+                        @endif
                     </div>
                 </div>
             @elseif($isAuthPage)
