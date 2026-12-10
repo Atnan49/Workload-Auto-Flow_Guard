@@ -65,33 +65,69 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div class="wg-inset p-3.5">
+                    <div class="wg-inset p-3.5" x-data="{ show: false }">
                         <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
                             KATA SANDI
                         </label>
-                        <input
-                            type="password"
-                            wire:model="password"
-                            placeholder="Minimal 8 karakter"
-                            class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
-                            required
-                        >
+                        <div class="mt-1 flex items-center gap-2">
+                            <input
+                                :type="show ? 'text' : 'password'"
+                                wire:model="password"
+                                placeholder="Minimal 8 karakter"
+                                class="w-full bg-transparent text-[13px] font-medium focus:outline-none"
+                                style="color: var(--wg-text-primary);"
+                                required
+                            >
+                            <button
+                                type="button"
+                                @click="show = !show"
+                                :aria-pressed="show.toString()"
+                                :aria-label="show ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
+                                class="shrink-0 rounded-md p-1 transition hover:opacity-80 cursor-pointer"
+                                style="color: var(--wg-text-secondary);"
+                            >
+                                <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                <svg x-show="show" x-cloak class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 0 0 4.24 4.24M9.88 5.09A10.45 10.45 0 0 1 12 4.88c6 0 9.75 7.12 9.75 7.12a18.2 18.2 0 0 1-4.18 5.04M6.61 6.61A18.14 18.14 0 0 0 2.25 12s3.75 6.75 9.75 6.75a10.4 10.4 0 0 0 3.04-.45" />
+                                </svg>
+                            </button>
+                        </div>
                         @error('password') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
 
-                    <div class="wg-inset p-3.5">
+                    <div class="wg-inset p-3.5" x-data="{ show: false }">
                         <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
                             KONFIRMASI KATA SANDI
                         </label>
-                        <input
-                            type="password"
-                            wire:model="passwordConfirmation"
-                            placeholder="Ulangi kata sandi"
-                            class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
-                            required
-                        >
+                        <div class="mt-1 flex items-center gap-2">
+                            <input
+                                :type="show ? 'text' : 'password'"
+                                wire:model="passwordConfirmation"
+                                placeholder="Ulangi kata sandi"
+                                class="w-full bg-transparent text-[13px] font-medium focus:outline-none"
+                                style="color: var(--wg-text-primary);"
+                                required
+                            >
+                            <button
+                                type="button"
+                                @click="show = !show"
+                                :aria-pressed="show.toString()"
+                                :aria-label="show ? 'Sembunyikan konfirmasi kata sandi' : 'Lihat konfirmasi kata sandi'"
+                                class="shrink-0 rounded-md p-1 transition hover:opacity-80 cursor-pointer"
+                                style="color: var(--wg-text-secondary);"
+                            >
+                                <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                <svg x-show="show" x-cloak class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 0 0 4.24 4.24M9.88 5.09A10.45 10.45 0 0 1 12 4.88c6 0 9.75 7.12 9.75 7.12a18.2 18.2 0 0 1-4.18 5.04M6.61 6.61A18.14 18.14 0 0 0 2.25 12s3.75 6.75 9.75 6.75a10.4 10.4 0 0 0 3.04-.45" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -133,18 +169,36 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                     @error('loginEmail') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                 </div>
 
-                <div class="wg-inset p-3.5">
+                <div class="wg-inset p-3.5" x-data="{ show: false }">
                     <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
                         KATA SANDI
                     </label>
-                    <input
-                        type="password"
-                        wire:model="loginPassword"
-                        placeholder="••••••••••••"
-                        class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                        style="color: var(--wg-text-primary);"
-                        required
-                    >
+                    <div class="mt-1 flex items-center gap-2">
+                        <input
+                            :type="show ? 'text' : 'password'"
+                            wire:model="loginPassword"
+                            placeholder="••••••••••••"
+                            class="w-full bg-transparent text-[13px] font-medium focus:outline-none"
+                            style="color: var(--wg-text-primary);"
+                            required
+                        >
+                        <button
+                            type="button"
+                            @click="show = !show"
+                            :aria-pressed="show.toString()"
+                            :aria-label="show ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
+                            class="shrink-0 rounded-md p-1 transition hover:opacity-80 cursor-pointer"
+                            style="color: var(--wg-text-secondary);"
+                        >
+                            <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            <svg x-show="show" x-cloak class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 0 0 4.24 4.24M9.88 5.09A10.45 10.45 0 0 1 12 4.88c6 0 9.75 7.12 9.75 7.12a18.2 18.2 0 0 1-4.18 5.04M6.61 6.61A18.14 18.14 0 0 0 2.25 12s3.75 6.75 9.75 6.75a10.4 10.4 0 0 0 3.04-.45" />
+                            </svg>
+                        </button>
+                    </div>
                     @error('loginPassword') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                 </div>
 
