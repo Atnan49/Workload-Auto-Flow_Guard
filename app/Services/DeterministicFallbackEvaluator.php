@@ -115,6 +115,7 @@ class DeterministicFallbackEvaluator
                 'department' => $member->department->value,
                 'active_load_pct' => $member->active_load_pct,
                 'circuit_state' => $member->circuit_state->value,
+                'availability_status' => ($member->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE)->value,
                 'is_standby' => $member->is_standby,
             ])->values()->all(),
         ];
@@ -141,24 +142,29 @@ class DeterministicFallbackEvaluator
         bool $withinWorkHours,
         bool $isCritical,
     ): ?Member {
-        if ($ticket->parentTicket?->assignedMember) {
+        if ($ticket->parentTicket?->assignedMember && $ticket->parentTicket->assignedMember->isAvailable()) {
             return $ticket->parentTicket->assignedMember;
         }
 
+        $available = $members->filter(fn (Member $m): bool => $m->isAvailable());
+        if ($available->isEmpty()) {
+            return null;
+        }
+
         if (! $withinWorkHours && $isCritical) {
-            return $members
+            return $available
                 ->where('is_standby', true)
                 ->where('circuit_state', CircuitState::CLOSED)
                 ->sortBy('active_load_pct')
                 ->first()
-                ?? $members->where('department', $domain)->sortBy('active_load_pct')->first();
+                ?? $available->where('department', $domain)->sortBy('active_load_pct')->first();
         }
 
-        return $members
+        return $available
             ->where('department', $domain)
             ->sortBy(fn (Member $m): array => [$m->circuit_state === CircuitState::OPEN ? 1 : 0, $m->id])
             ->first()
-            ?? $members
+            ?? $available
                 ->sortBy(fn (Member $m): array => [$m->circuit_state === CircuitState::OPEN ? 1 : 0, $m->active_load_pct])
                 ->first();
     }

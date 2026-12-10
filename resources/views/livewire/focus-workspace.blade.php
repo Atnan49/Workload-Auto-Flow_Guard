@@ -90,6 +90,71 @@ Tampilan halaman `/workspace` (FocusWorkspace, wire:poll.2s) sesuai
                     </button>
                 </div>
 
+                {{-- Self-Report Availability / Health Condition --}}
+                <form wire:submit="updateAvailability" class="wg-panel p-5 space-y-3.5">
+                    @php
+                        $currentAvailability = $activeMember->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE;
+                        $availPillBg = match ($currentAvailability) {
+                            \App\Enums\MemberAvailability::SICK => 'var(--wg-open-bg)',
+                            \App\Enums\MemberAvailability::UNAVAILABLE => 'var(--wg-amber-bg)',
+                            default => 'var(--wg-closed-bg)',
+                        };
+                        $availPillColor = match ($currentAvailability) {
+                            \App\Enums\MemberAvailability::SICK => 'var(--wg-open)',
+                            \App\Enums\MemberAvailability::UNAVAILABLE => 'var(--wg-amber)',
+                            default => 'var(--wg-closed)',
+                        };
+                    @endphp
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-sm font-semibold" style="color: var(--wg-text-primary);">
+                                Laporkan Kondisi Kerja
+                            </h2>
+                            <p class="text-[12px]" style="color: var(--wg-text-secondary);">
+                                Jika sedang sakit atau tidak bisa bekerja, Jev AI otomatis menghentikan penugasan baru ke Anda.
+                            </p>
+                        </div>
+                        <span
+                            class="rounded px-2.5 py-1 text-[11px] font-semibold"
+                            style="background-color: {{ $availPillBg }}; color: {{ $availPillColor }};"
+                        >
+                            {{ $currentAvailability->label() }}
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        @foreach($availabilityOptions as $option)
+                            @php
+                                $isPicked = $availabilityStatus === $option->value;
+                            @endphp
+                            <button
+                                type="button"
+                                wire:click="$set('availabilityStatus', '{{ $option->value }}')"
+                                class="rounded-xl px-3 py-2.5 text-[12px] font-semibold text-left transition cursor-pointer"
+                                style="background-color: {{ $isPicked ? 'var(--wg-brand-soft)' : 'var(--wg-canvas)' }}; color: {{ $isPicked ? 'var(--wg-brand-soft-text)' : 'var(--wg-text-primary)' }}; border: 1px solid {{ $isPicked ? 'var(--wg-brand)' : 'var(--wg-border)' }};"
+                            >
+                                {{ $option->label() }}
+                            </button>
+                        @endforeach
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                        <input
+                            type="text"
+                            wire:model="availabilityNote"
+                            maxlength="200"
+                            placeholder="Catatan singkat untuk tim (opsional, mis. sedang demam atau izin keluarga)"
+                            class="wg-input flex-1 text-[13px]"
+                        >
+                        <button type="submit" class="wg-btn-primary shrink-0 px-4 py-2.5 text-[13px]">
+                            Simpan Kondisi
+                        </button>
+                    </div>
+                    @error('availabilityNote')
+                        <p class="text-[11px]" style="color: var(--wg-open);">{{ $message }}</p>
+                    @enderror
+                </form>
+
                 {{-- Single Active Focus Card --}}
                 @if($primaryTicket)
                     <div class="wg-panel p-6 space-y-5">

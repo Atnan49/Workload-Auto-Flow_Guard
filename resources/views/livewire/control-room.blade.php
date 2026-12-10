@@ -163,6 +163,8 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
                         $activeTicket = $member->assignedTickets->first();
                         $isFocus = $member->deep_focus_until && $member->deep_focus_until->isFuture();
                         $isCooldown = $member->cooldown_until && $member->cooldown_until->isFuture();
+                        $availability = $member->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE;
+                        $isUnavailable = ! $member->isAvailable();
                         $loadPoint = number_format(($member->active_load_pct / 100) * 5, 1);
                     @endphp
                     <div class="wg-card p-4 flex flex-col justify-between gap-3">
@@ -174,6 +176,14 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
                                         <span class="text-base font-semibold truncate" style="color: var(--wg-text-primary);">{{ $member->name }}</span>
                                         @if($member->is_standby)
                                             <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold" style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);">Standby</span>
+                                        @endif
+                                        @if($isUnavailable)
+                                            <span
+                                                class="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                                                style="background-color: {{ $availability === \App\Enums\MemberAvailability::SICK ? 'var(--wg-open-bg)' : 'var(--wg-amber-bg)' }}; color: {{ $availability === \App\Enums\MemberAvailability::SICK ? 'var(--wg-open)' : 'var(--wg-amber)' }};"
+                                            >
+                                                {{ $availability->label() }}
+                                            </span>
                                         @endif
                                     </div>
                                     <div class="text-[11px] truncate" style="color: var(--wg-text-secondary);">
@@ -191,7 +201,9 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
 
                         <div class="wg-inset px-3 py-2 flex items-center justify-between gap-2">
                             <span class="text-[12px] font-medium truncate" style="color: var(--wg-text-primary);">
-                                @if($activeTicket)
+                                @if($isUnavailable)
+                                    {{ $availability->label() }}{{ $member->availability_note ? ' | '.$member->availability_note : ' | Tugas baru dialihkan' }}
+                                @elseif($activeTicket)
                                     {{ $activeTicket->tracking_code }} | {{ $activeTicket->title }}
                                 @else
                                     Siap menerima tugas baru

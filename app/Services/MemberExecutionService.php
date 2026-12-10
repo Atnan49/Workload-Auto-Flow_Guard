@@ -53,6 +53,7 @@ class MemberExecutionService
         return DB::transaction(function () use ($ticket, $member, $workspace): DecisionLog {
             $peer = Member::where('workspace_id', $workspace->id)
                 ->where('id', '!=', $member->id)
+                ->where('availability_status', \App\Enums\MemberAvailability::AVAILABLE->value)
                 ->where('circuit_state', CircuitState::CLOSED->value)
                 ->orderBy('active_load_pct')
                 ->first();

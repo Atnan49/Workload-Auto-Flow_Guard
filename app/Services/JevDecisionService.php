@@ -94,8 +94,9 @@ class JevDecisionService
             $skills = implode(', ', $member->skills ?? []);
             $standby = $member->is_standby ? 'standby=yes' : 'standby=no';
             $focus = $member->deep_focus_until?->isFuture() ? 'deep_focus=active' : 'deep_focus=no';
+            $availability = ($member->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE)->value;
 
-            return "- member_{$member->id} ({$member->name}): dept={$member->department->value}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
+            return "- member_{$member->id} ({$member->name}): dept={$member->department->value}, availability={$availability}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
         })->implode("\n");
 
         $workStatus = $withinWorkHours ? 'inside work hours' : 'after-hours / recovery period';
@@ -132,6 +133,9 @@ class JevDecisionService
     {
         $memberCriteria = ['none' => 'No single member suitable; hold or escalate'];
         foreach ($members as $member) {
+            if (! $member->isAvailable()) {
+                continue;
+            }
             $skills = implode(', ', $member->skills ?? []);
             $memberCriteria['member_'.$member->id] = "{$member->name} ({$member->department->value}, load {$member->active_load_pct}%, state {$member->circuit_state->value}, skills: {$skills})";
         }
@@ -231,7 +235,8 @@ class JevDecisionService
         $selectedMemberId = null;
         if (str_starts_with($memberChoice, 'member_')) {
             $parsedId = (int) substr($memberChoice, 7);
-            if ($members->contains('id', $parsedId)) {
+            $matched = $members->firstWhere('id', $parsedId);
+            if ($matched !== null && $matched->isAvailable()) {
                 $selectedMemberId = $parsedId;
             }
         }

@@ -57,7 +57,8 @@ class CircuitBreakerEngine
                 $reason = "Di luar jam kerja ({$now->format('H:i')} WIB) & non-kritis: ditahan ke Morning Digest {$workspace->work_start} untuk melindungi pemulihan {$protectedMember?->name}.";
             } elseif (! $withinWorkspaceHours && $eval->criticalBlockerProb >= 0.65) {
                 $standby = $members
-                    ->filter(fn (Member $m): bool => $m->circuit_state === CircuitState::CLOSED
+                    ->filter(fn (Member $m): bool => $m->isAvailable()
+                        && $m->circuit_state === CircuitState::CLOSED
                         && ($m->is_standby || $this->telemetry->isWithinWorkHours($workspace, $m, $now)))
                     ->sortBy('active_load_pct')
                     ->first();
@@ -83,6 +84,7 @@ class CircuitBreakerEngine
                 && $eval->stickyRevisionProb >= 0.65
                 && $eval->cognitiveWeight <= 2
                 && $ticket->parentTicket?->assignedMember !== null
+                && $ticket->parentTicket->assignedMember->isAvailable()
                 && $ticket->parentTicket->assignedMember->circuit_state !== CircuitState::OPEN
             ) {
                 $owner = $ticket->parentTicket->assignedMember;
@@ -201,12 +203,22 @@ class CircuitBreakerEngine
         JevEvaluationResult $eval,
     ): array {
         if ($preferred === null) {
+            if ($eval->criticalBlockerProb >= 0.65) {
+                return [
+                    DecisionAction::ESCALATE_LEAD,
+                    TicketStatus::ESCALATED_LEAD,
+                    null,
+                    null,
+                    'Tidak ada anggota tersedia (sakit/izin); insiden kritis dieskalasi ke Team Lead.',
+                ];
+            }
+
             return [
-                DecisionAction::ESCALATE_LEAD,
-                TicketStatus::ESCALATED_LEAD,
+                DecisionAction::THROTTLE,
+                TicketStatus::QUEUED_DIGEST,
                 null,
                 null,
-                'Belum ada anggota aktif di workspace; tiket dieskalasi ke Team Lead.',
+                'Tidak ada anggota tersedia (sakit/izin); tiket non-kritis ditahan aman ke Morning Digest.',
             ];
         }
 
@@ -228,14 +240,13 @@ class CircuitBreakerEngine
             ];
         }
 
-        $peer = $members
-            ->where('id', '!=', $preferred->id)
+        $availablePeers = $members->filter(fn (Member $m): bool => $m->id !== $preferred->id && $m->isAvailable());
+        $peer = $availablePeers
             ->where('department', $preferred->department)
             ->where('circuit_state', CircuitState::CLOSED)
             ->sortBy('active_load_pct')
             ->first()
-            ?? $members
-                ->where('id', '!=', $preferred->id)
+            ?? $availablePeers
                 ->where('circuit_state', CircuitState::CLOSED)
                 ->sortBy('active_load_pct')
                 ->first();
@@ -293,15 +304,20 @@ class CircuitBreakerEngine
      */
     private function resolvePreferredMember(Collection $members, JevEvaluationResult $eval): ?Member
     {
+        $available = $members->filter(fn (Member $m): bool => $m->isAvailable());
+        if ($available->isEmpty()) {
+            return null;
+        }
+
         if ($eval->selectedMemberId !== null) {
-            $selected = $members->firstWhere('id', $eval->selectedMemberId);
+            $selected = $available->firstWhere('id', $eval->selectedMemberId);
             if ($selected !== null) {
                 return $selected;
             }
         }
 
-        return $members->where('department', $eval->recommendedDomain)->sortBy('active_load_pct')->first()
-            ?? $members->sortBy('active_load_pct')->first();
+        return $available->where('department', $eval->recommendedDomain)->sortBy('active_load_pct')->first()
+            ?? $available->sortBy('active_load_pct')->first();
     }
 
     private function isWithinWorkspaceHours(Workspace $workspace, CarbonImmutable $at): bool

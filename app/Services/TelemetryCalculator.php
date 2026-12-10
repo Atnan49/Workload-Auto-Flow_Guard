@@ -64,7 +64,7 @@ class TelemetryCalculator
         $activeLoadPct = min(100, $wipPoints + $focusBuffer + $fatiguePenalty);
 
         $circuitState = match (true) {
-            $trippedActive || $activeLoadPct >= $workspace->red_threshold || ($cooldownActive && $activeLoadPct >= 50) => CircuitState::OPEN,
+            ! $member->isAvailable() || $trippedActive || $activeLoadPct >= $workspace->red_threshold || ($cooldownActive && $activeLoadPct >= 50) => CircuitState::OPEN,
             $activeLoadPct >= $workspace->amber_threshold || $deepFocusActive || $cooldownActive => CircuitState::HALF_OPEN,
             default => CircuitState::CLOSED,
         };
