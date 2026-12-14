@@ -51,7 +51,7 @@ class ControlRoom extends Component
 
     public function mount(): void
     {
-        $this->requireAuthorizedWorkspace();
+        $this->requireAuthorizedWorkspace(UserRole::LEAD, UserRole::CS);
     }
 
     public function releaseDigestNow(): void

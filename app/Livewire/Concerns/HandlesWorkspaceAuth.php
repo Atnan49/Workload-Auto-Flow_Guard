@@ -10,6 +10,7 @@ use App\Enums\UserRole;
 use App\Models\Member;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\WorkspaceContext;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -147,9 +148,10 @@ trait HandlesWorkspaceAuth
         }
         session(['auth_last_activity_at' => now()->timestamp]);
 
-        $targetRoute = $this->workspaceHomeRouteFor($user);
+        $intended = session()->pull('url.intended');
+        $targetUrl = WorkspaceContext::resolvePostLoginUrl($user, is_string($intended) ? $intended : null);
 
-        $this->redirectRoute($targetRoute, navigate: true);
+        $this->redirect($targetUrl, navigate: true);
     }
 
     protected function redirectIfAuthenticated(): void
@@ -161,10 +163,6 @@ trait HandlesWorkspaceAuth
 
     protected function workspaceHomeRouteFor(?User $user): string
     {
-        return match ($user?->role) {
-            UserRole::CS => 'cs-desk',
-            UserRole::MEMBER => 'workspace',
-            default => 'control-room',
-        };
+        return WorkspaceContext::homeRouteFor($user);
     }
 }
