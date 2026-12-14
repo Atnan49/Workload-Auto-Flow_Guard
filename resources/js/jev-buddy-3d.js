@@ -241,12 +241,27 @@ function mountBuddy(container) {
     let squash = 0;
     let waveUntil = performance.now() + 2800;
 
+    const MAX_JUMP_OFFSET = 0.65;
+    const MAX_SPIN_LEAD = Math.PI * 2;
+    let lastClickAt = 0;
+
     const triggerGreeting = () => {
-        // Cumulative full 360° spin + happy hop + enthusiastic wave!
-        spinTarget += Math.PI * 2;
-        jumpVel = 2.6;
-        squash = 0.22;
-        waveUntil = performance.now() + 2600;
+        const now = performance.now();
+        waveUntil = now + 2600;
+
+        // Prevent infinite rocket-launch & spin overflow when spam-clicked
+        if (now - lastClickAt < 220) {
+            return;
+        }
+        lastClickAt = now;
+
+        if (spinTarget - spinCurrent < MAX_SPIN_LEAD) {
+            spinTarget += Math.PI * 2;
+        }
+        if (jumpOffset < 0.25) {
+            jumpVel = 2.4;
+            squash = 0.18;
+        }
     };
 
     const canvas = renderer.domElement;
@@ -327,9 +342,12 @@ function mountBuddy(container) {
         lastTime = now;
         const t = now * 0.001;
 
-        // Cute hop physics on click
+        // Cute hop physics on click (clamped so it never leaves camera frame)
         if (jumpOffset > 0 || jumpVel !== 0) {
-            jumpOffset += jumpVel * dt;
+            jumpOffset = Math.min(MAX_JUMP_OFFSET, jumpOffset + jumpVel * dt);
+            if (jumpOffset >= MAX_JUMP_OFFSET && jumpVel > 0) {
+                jumpVel = 0;
+            }
             jumpVel -= 9.5 * dt;
             if (jumpOffset <= 0) {
                 jumpOffset = 0;
@@ -337,7 +355,7 @@ function mountBuddy(container) {
                 squash = -0.14;
             }
         }
-        squash = THREE.MathUtils.lerp(squash, 0, Math.min(1, dt * 10));
+        squash = THREE.MathUtils.clamp(THREE.MathUtils.lerp(squash, 0, Math.min(1, dt * 10)), -0.22, 0.22);
         bodyGroup.scale.set(1 - squash * 0.5, 1 + squash, 1 - squash * 0.5);
 
         // Gentle floating + hop
@@ -351,8 +369,14 @@ function mountBuddy(container) {
             bubbleGroup.position.y = Math.cos(t * 1.8) * 0.08;
         }
 
-        // Smoothly ease cumulative 360° click spins + gently relax drag offset when released
+        // Smoothly ease 360° click spins + normalize angle so float precision never overflows
         spinCurrent = THREE.MathUtils.lerp(spinCurrent, spinTarget, Math.min(1, dt * 7));
+        if (Math.abs(spinTarget - spinCurrent) < 0.001 && spinCurrent > Math.PI * 2) {
+            const fullTurns = Math.floor(spinCurrent / (Math.PI * 2)) * Math.PI * 2;
+            spinCurrent -= fullTurns;
+            spinTarget -= fullTurns;
+            bodyGroup.rotation.y -= fullTurns;
+        }
         if (!isDragging) {
             dragRotY = THREE.MathUtils.lerp(dragRotY, 0, Math.min(1, dt * 2.2));
             dragRotX = THREE.MathUtils.lerp(dragRotX, 0, Math.min(1, dt * 3));
