@@ -409,7 +409,9 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
             <p class="text-[13px]" style="color: var(--wg-text-secondary);">
                 Hubungkan akun Anda ke data anggota di Pengaturan Tim agar Focus Workspace aktif.
             </p>
-            <a href="{{ route('settings') }}" wire:navigate class="wg-btn-primary">Buka Pengaturan Tim</a>
+            @if(auth()->user()?->role === \App\Enums\UserRole::LEAD)
+                <a href="{{ route('settings') }}" wire:navigate class="wg-btn-primary">Buka Pengaturan Tim</a>
+            @endif
         </section>
     @endif
 </div>

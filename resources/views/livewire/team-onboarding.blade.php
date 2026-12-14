@@ -159,14 +159,20 @@ Tampilan halaman /onboarding (TeamOnboarding) — Editorial Daylight / NightShif
                     </button>
                 </div>
 
-                <div class="flex flex-col sm:flex-row gap-3 pt-1">
-                    <button type="submit" class="wg-btn-secondary flex-1 py-2.5" wire:loading.attr="disabled">
-                        <span wire:loading.remove wire:target="addMember">+ Tambahkan Anggota ke Tim</span>
-                        <span wire:loading wire:target="addMember">Menambahkan...</span>
-                    </button>
-                    <button type="button" wire:click="finishOnboarding" class="wg-btn-primary flex-1 py-2.5">
-                        Simpan Tim &amp; Buka Control Room
-                    </button>
+                <div class="space-y-2 pt-1">
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <button type="submit" class="wg-btn-secondary flex-1 py-2.5" wire:loading.attr="disabled">
+                            <span wire:loading.remove wire:target="addMember">+ Simpan &amp; Tambah Lagi</span>
+                            <span wire:loading wire:target="addMember">Menyimpan...</span>
+                        </button>
+                        <button type="button" wire:click="finishOnboarding" class="wg-btn-primary flex-1 py-2.5" wire:loading.attr="disabled">
+                            <span wire:loading.remove wire:target="finishOnboarding">Selesai &amp; Buka Control Room</span>
+                            <span wire:loading wire:target="finishOnboarding">Menyimpan &amp; Membuka...</span>
+                        </button>
+                    </div>
+                    <p class="text-[11px]" style="color: var(--wg-text-secondary);">
+                        Jika formulir sedang terisi, data anggota di atas otomatis ikut disimpan saat Anda menekan Selesai &amp; Buka Control Room.
+                    </p>
                 </div>
             </form>
         </section>

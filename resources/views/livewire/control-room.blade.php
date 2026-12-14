@@ -14,9 +14,11 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
-            <button type="button" wire:click="$set('showDigestDrawer', true)" class="wg-btn-secondary">
-                Rilis Digest ({{ $digestTickets->count() + $escalatedTickets->count() }})
-            </button>
+            @if($canLeadAction)
+                <button type="button" wire:click="$set('showDigestDrawer', true)" class="wg-btn-secondary">
+                    Rilis Digest ({{ $digestTickets->count() + $escalatedTickets->count() }})
+                </button>
+            @endif
 
             <a href="{{ route('portal', ['slug' => $workspace->slug]) }}" wire:navigate class="wg-btn-primary">
                 + Lapor Masalah ke Jev
@@ -291,9 +293,11 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                 <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
                     Alur Keputusan Jev AI
                 </h2>
-                <a href="{{ route('audit') }}" wire:navigate class="text-[12px] font-semibold hover:underline" style="color: var(--wg-brand-soft-text);">
-                    Lihat Audit Lengkap
-                </a>
+                @if($canLeadAction)
+                    <a href="{{ route('audit') }}" wire:navigate class="text-[12px] font-semibold hover:underline" style="color: var(--wg-brand-soft-text);">
+                        Lihat Audit Lengkap
+                    </a>
+                @endif
             </div>
 
             <div class="wg-panel divide-y overflow-hidden" style="border-color: var(--wg-border);">
@@ -358,7 +362,7 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
     </div>
 
     {{-- Drawer: Morning Digest & Eskalasi Lead --}}
-    @if($showDigestDrawer)
+    @if($showDigestDrawer && $canLeadAction)
         <div
             role="dialog"
             aria-modal="true"
@@ -442,7 +446,7 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
     @endif
 
     {{-- Modal: Manual Override Team Lead --}}
-    @if($showOverrideModal)
+    @if($showOverrideModal && $canLeadAction)
         <div
             role="dialog"
             aria-modal="true"

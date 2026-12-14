@@ -2,7 +2,7 @@
 Tampilan halaman /lapor/{slug?} (CustomerPortal) — Editorial Daylight / NightShift.
 Catatan privasi: tidak menampilkan nama pribadi staf atau persentase beban internal ke pelapor publik.
 --}}
-<div class="space-y-6 py-1" wire:poll.2s>
+<div class="space-y-6 py-1" @if($trackedTicket) wire:poll.2s @endif>
     <div class="space-y-1">
         <h1 class="text-[22px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
             Portal Pelaporan Cerdas ke Jev
