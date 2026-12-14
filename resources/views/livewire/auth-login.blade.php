@@ -43,12 +43,11 @@ Tampilan halaman `/login` terpisah — fokus untuk pengguna yang sudah terdaftar
                 @error('loginPassword') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
             </div>
 
-            <div class="flex items-center justify-between text-[11px]">
+            <div class="flex items-center text-[11px]">
                 <label class="inline-flex items-center gap-2 cursor-pointer" style="color: var(--wg-text-secondary);">
                     <input type="checkbox" wire:model="remember" class="rounded border-gray-300 text-[#0066CC]">
                     <span>Tetap masuk di perangkat ini</span>
                 </label>
-                <span class="font-semibold" style="color: var(--wg-brand-soft-text);">Rute otomatis per peran</span>
             </div>
 
             <button
