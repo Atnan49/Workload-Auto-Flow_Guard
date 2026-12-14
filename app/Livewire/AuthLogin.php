@@ -25,8 +25,6 @@ class AuthLogin extends Component
 
     public function render(): View
     {
-        return view('livewire.auth-login', [
-            'primaryMode' => 'login',
-        ]);
+        return view('livewire.auth-login');
     }
 }

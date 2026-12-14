@@ -265,11 +265,19 @@ Tampilan halaman utama `/control-room` (ControlRoom, wire:poll.2s) sesuai
 
         {{-- Right Column: Alur Keputusan Jev AI --}}
         <div class="space-y-3 lg:col-span-5">
-            <div class="flex items-center justify-between gap-2">
-                <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                    Alur Keputusan Jev AI
-                </h2>
-                <span class="text-[11px] font-semibold" style="color: var(--wg-closed);">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <x-jev-buddy-3d :compact="true" />
+                    <div>
+                        <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Alur Keputusan Jev AI
+                        </h2>
+                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
+                            Klik Jev untuk menyapa
+                        </p>
+                    </div>
+                </div>
+                <span class="text-[11px] font-semibold shrink-0" style="color: var(--wg-closed);">
                     Live Gatekeeper
                 </span>
             </div>

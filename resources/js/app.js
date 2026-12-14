@@ -12,7 +12,21 @@ window.wafguardTheme = {
     },
 };
 
+function bootJevBuddy() {
+    if (!document.querySelector('[data-jev-buddy-3d]')) {
+        return;
+    }
+    import('./jev-buddy-3d').then(({ initJevBuddy3D }) => initJevBuddy3D());
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootJevBuddy);
+} else {
+    bootJevBuddy();
+}
+
 document.addEventListener('livewire:navigated', () => {
     const mode = window.wafguardTheme.get();
     document.documentElement.classList.toggle('dark', mode === 'night');
+    bootJevBuddy();
 });

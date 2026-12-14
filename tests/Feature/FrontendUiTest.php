@@ -36,13 +36,26 @@ class FrontendUiTest extends TestCase
             ->assertSee('Pakai portal kami, atau sambungkan website Anda.')
             ->assertSee('POST /api/webhooks/{slug}/intake')
             ->assertSee('Buka menu navigasi')
+            ->assertSee('data-jev-buddy-3d', false)
             ->assertDontSee('NusaShop')
             ->assertDontSee('WAF-D001')
             ->assertDontSee('Demo Sandbox')
             ->assertDontSee('Masuk Control Room Demo');
 
-        $this->get('/register')->assertStatus(200)->assertSee('Buat Akun & Workspace Tim');
-        $this->get('/login')->assertStatus(200)->assertSee('Masuk ke Akun Terdaftar')->assertDontSee('Akun Simulasi NusaShop');
+        $this->get('/register')
+            ->assertStatus(200)
+            ->assertSee('Buat Akun & Workspace Tim')
+            ->assertSee('Sudah punya akun workspace?')
+            ->assertSee('Masuk ke Akun')
+            ->assertDontSee('Masuk ke Akun Terdaftar');
+
+        $this->get('/login')
+            ->assertStatus(200)
+            ->assertSee('Masuk ke Akun Terdaftar')
+            ->assertSee('Belum punya workspace tim?')
+            ->assertSee('Daftar Akun & Workspace')
+            ->assertDontSee('Buat Akun & Workspace Tim')
+            ->assertDontSee('Akun Simulasi NusaShop');
     }
 
     public function test_public_lapor_without_slug_shows_slug_picker_and_with_slug_hides_other_tickets(): void
