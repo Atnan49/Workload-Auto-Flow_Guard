@@ -110,6 +110,16 @@ class TeamOnboarding extends Component
             return;
         }
 
+        $hasPendingInput = trim($this->memberName) !== ''
+            || trim($this->memberEmail) !== ''
+            || trim($this->memberPassword) !== ''
+            || trim($this->roleTitle) !== ''
+            || trim($this->skillsInput) !== '';
+
+        if ($hasPendingInput) {
+            $this->addMember();
+        }
+
         $this->redirectRoute('control-room', navigate: true);
     }
 

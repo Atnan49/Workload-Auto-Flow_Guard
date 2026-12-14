@@ -15,6 +15,7 @@ namespace App\Livewire;
 use App\Enums\DecisionAction;
 use App\Enums\DecisionSource;
 use App\Enums\Department;
+use App\Enums\UserRole;
 use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\DecisionLog;
 use App\Models\Member;
@@ -53,12 +54,12 @@ class AuditLog extends Component
 
     public function mount(): void
     {
-        $this->requireAuthorizedWorkspace();
+        $this->requireAuthorizedWorkspace(UserRole::LEAD);
     }
 
     public function inspectLog(int $logId): void
     {
-        $workspace = $this->requireAuthorizedWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
         if (! $workspace) {
             return;
         }
@@ -74,7 +75,10 @@ class AuditLog extends Component
 
     public function exportCsv(): StreamedResponse
     {
-        $workspace = $this->resolveActiveWorkspace();
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            abort(403, 'Anda tidak memiliki izin untuk mengekspor log audit.');
+        }
         $logs = $this->buildFilteredQuery($workspace->id)->get();
 
         return response()->streamDownload(function () use ($logs): void {
