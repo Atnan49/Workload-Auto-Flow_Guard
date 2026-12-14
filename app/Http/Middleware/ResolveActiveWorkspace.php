@@ -1,9 +1,29 @@
 <?php
 
-/*
- * INSTRUKSI ATNAN (Branch: feat/backend-engine)
- * ---------------------------------------------------------------------------
- * Buat Middleware: App\Http\Middleware\ResolveActiveWorkspace
- * - Pastikan session memiliki workspace aktif (dari Auth::user() company workspace
- *   atau DemoWorkspaceCloner::resolveOrCloneForSession($request->session())).
- */
+declare(strict_types=1);
+
+namespace App\Http\Middleware;
+
+use App\Services\WorkspaceContext;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+
+class ResolveActiveWorkspace
+{
+    public function __construct(
+        private readonly WorkspaceContext $context,
+    ) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! Auth::check()) {
+            return redirect()->route('login');
+        }
+
+        $this->context->current();
+
+        return $next($request);
+    }
+}

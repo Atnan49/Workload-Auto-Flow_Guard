@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\AddSecurityHeaders;
+use App\Http\Middleware\EnforceSessionTimeout;
+use App\Http\Middleware\EnsureWorkspaceRole;
+use App\Http\Middleware\ResolveActiveWorkspace;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,12 +17,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        /*
-         * INSTRUKSI ATNAN (Branch: feat/backend-engine):
-         * Daftarkan alias middleware:
-         * - 'workspace.resolve' => \App\Http\Middleware\ResolveActiveWorkspace::class
-         * - 'workspace.role'    => \App\Http\Middleware\EnsureWorkspaceRole::class
-         */
+        $middleware->append(AddSecurityHeaders::class);
+        $middleware->web(append: [
+            EnforceSessionTimeout::class,
+        ]);
+
+        $middleware->alias([
+            'workspace.resolve' => ResolveActiveWorkspace::class,
+            'workspace.role' => EnsureWorkspaceRole::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

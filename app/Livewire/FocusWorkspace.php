@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Enums\MemberAvailability;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Livewire\Concerns\HandlesWafGuardEngine;
@@ -19,8 +20,10 @@ use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\DecisionLog;
 use App\Models\Member;
 use App\Models\Ticket;
+use App\Services\TelemetryCalculator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -38,6 +41,10 @@ class FocusWorkspace extends Component
 
     public bool $guardActive = true;
 
+    public string $availabilityStatus = 'available';
+
+    public string $availabilityNote = '';
+
     public ?string $flashMessage = null;
 
     public function mount(): void
@@ -50,6 +57,8 @@ class FocusWorkspace extends Component
         $user = Auth::user();
         $this->selectedMemberId = $user?->member?->id
             ?? Member::where('workspace_id', $workspace->id)->orderBy('id')->value('id');
+
+        $this->syncAvailabilityFields($this->resolveActiveMember($workspace->id));
     }
 
     public function selectMember(int|string $memberId): void
@@ -61,6 +70,49 @@ class FocusWorkspace extends Component
 
         $member = Member::where('workspace_id', $workspace->id)->findOrFail((int) $memberId);
         $this->selectedMemberId = $member->id;
+        $this->syncAvailabilityFields($member);
+    }
+
+    public function updateAvailability(): void
+    {
+        $workspace = $this->requireAuthorizedWorkspace();
+        if (! $workspace) {
+            return;
+        }
+
+        $member = $this->resolveActiveMember($workspace->id);
+        if (! $member) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'availabilityStatus' => ['required', Rule::in(array_column(MemberAvailability::cases(), 'value'))],
+            'availabilityNote' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $status = MemberAvailability::from($validated['availabilityStatus']);
+        $note = trim((string) ($validated['availabilityNote'] ?? ''));
+
+        $member->update([
+            'availability_status' => $status,
+            'availability_note' => $status->isAvailable() ? null : ($note !== '' ? $note : null),
+            'availability_updated_at' => now(),
+        ]);
+
+        app(TelemetryCalculator::class)->recomputeMember($member->fresh());
+
+        if ($status->isAvailable()) {
+            $this->availabilityNote = '';
+            $this->flashMessage = "Status {$member->name} diperbarui ke Siap Bekerja. Sistem dapat kembali menugaskan tiket.";
+        } else {
+            $this->flashMessage = "Kondisi {$member->name} dicatat sebagai {$status->label()}. Jev AI otomatis mengalihkan tugas baru selama Anda belum tersedia.";
+        }
+    }
+
+    protected function syncAvailabilityFields(?Member $member): void
+    {
+        $this->availabilityStatus = ($member?->availability_status ?? MemberAvailability::AVAILABLE)->value;
+        $this->availabilityNote = (string) ($member?->availability_note ?? '');
     }
 
     public function startFocus(int $ticketId): void
@@ -194,6 +246,7 @@ class FocusWorkspace extends Component
             'activeQueue' => $activeQueue,
             'breakQueue' => $breakQueue,
             'protectionLogs' => $protectionLogs,
+            'availabilityOptions' => MemberAvailability::cases(),
         ]);
     }
 }

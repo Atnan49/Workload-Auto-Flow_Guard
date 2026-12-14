@@ -33,16 +33,22 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
     }
 
     $tenantName = $activeWorkspace?->name ?? 'WafGuard';
-    $standbyCount = ($activeWorkspace && \Illuminate\Support\Facades\Schema::hasTable('members'))
+    $hasMembersTable = $activeWorkspace && \Illuminate\Support\Facades\Schema::hasTable('members');
+    $standbyCount = $hasMembersTable
         ? \App\Models\Member::where('workspace_id', $activeWorkspace->id)->where('is_standby', true)->count()
+        : 0;
+    $memberCount = $hasMembersTable
+        ? \App\Models\Member::where('workspace_id', $activeWorkspace->id)->count()
         : 0;
 
     $isLanding = $routeName === 'home';
     $isAuthPage = in_array($routeName, ['login', 'register'], true);
     $isOnboarding = $routeName === 'onboarding';
-    $isGuestPortal = $routeName === 'portal' && ! $user;
+    $isPortal = $routeName === 'portal';
+    $isGuestPortal = $isPortal && ! $user;
 
-    $userRoleLabel = match ($user?->role?->value) {
+    $roleVal = $user?->role?->value;
+    $userRoleLabel = match ($roleVal) {
         'lead' => 'Lead',
         'cs' => 'CS',
         'member' => 'Anggota',
@@ -50,15 +56,19 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
     };
     $userDisplay = $user ? "{$user->name} | {$userRoleLabel}" : 'Masuk Tim';
     $userInitial = mb_strtoupper(mb_substr($user?->name ?? 'W', 0, 1));
+    $workspaceHomeRoute = \App\Services\WorkspaceContext::homeRouteFor($user);
+    $logoUrl = (! $isLanding && ! $isAuthPage && ! $isPortal && $user)
+        ? route($workspaceHomeRoute)
+        : route('home');
 
     $navItems = [
-        ['route' => 'control-room', 'label' => 'Control Room', 'short' => 'Control', 'visible' => true],
-        ['route' => 'portal', 'label' => 'Portal Lapor', 'short' => 'Lapor', 'visible' => true, 'params' => $activeWorkspace ? ['slug' => $activeWorkspace->slug] : []],
-        ['route' => 'cs-desk', 'label' => 'Meja CS', 'short' => 'Meja CS', 'visible' => $user && in_array($user->role?->value, ['lead', 'cs'], true)],
-        ['route' => 'workspace', 'label' => 'Workspace', 'short' => 'Focus', 'visible' => true],
-        ['route' => 'audit', 'label' => 'Audit', 'short' => 'Audit', 'visible' => true],
-        ['route' => 'settings', 'label' => 'Pengaturan', 'short' => 'Atur', 'visible' => $user && $user->role?->value === 'lead'],
+        ['route' => 'control-room', 'label' => 'Control Room', 'short' => 'Control', 'visible' => in_array($roleVal, ['lead', 'cs'], true)],
+        ['route' => 'cs-desk', 'label' => 'Meja CS', 'short' => 'Meja CS', 'visible' => in_array($roleVal, ['lead', 'cs'], true)],
+        ['route' => 'workspace', 'label' => 'Workspace', 'short' => 'Focus', 'visible' => in_array($roleVal, ['lead', 'cs', 'member'], true)],
+        ['route' => 'audit', 'label' => 'Audit', 'short' => 'Audit', 'visible' => $roleVal === 'lead'],
+        ['route' => 'settings', 'label' => 'Pengaturan', 'short' => 'Atur', 'visible' => $roleVal === 'lead'],
     ];
+    $visibleNavItems = array_values(array_filter($navItems, fn (array $item): bool => (bool) $item['visible']));
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -68,6 +78,9 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>{{ $title ?? 'WafGuard — Human Circuit Breaker & Cognitive Load Balancer' }}</title>
+
+        <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
+        <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}?v=1">
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -96,6 +109,7 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
         }"
         @wafguard-theme-changed.window="theme = $event.detail"
         x-on:livewire:navigated.window="mobileMenuOpen = false"
+        @keydown.escape.window="mobileMenuOpen = false"
         class="min-h-screen antialiased transition-colors duration-200"
     >
         {{-- Top Navigation Bar --}}
@@ -108,7 +122,7 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
             <div class="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 {{ $isLanding ? 'px-5 sm:px-10 lg:px-[120px]' : 'px-4 sm:px-6 lg:px-10' }}">
                 {{-- Brand Lockup --}}
                 <div class="flex items-center gap-3 min-w-0">
-                    <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2.5 shrink-0">
+                    <a href="{{ $logoUrl }}" wire:navigate class="flex items-center gap-2.5 shrink-0">
                         <span
                             class="flex h-8 w-8 items-center justify-center rounded-lg shrink-0"
                             style="background-color: #0066CC;"
@@ -145,27 +159,27 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
 
                 {{-- Center Navigation by Surface Type --}}
                 @if($isOnboarding)
-                    <div class="hidden md:flex items-center wg-segmented">
-                        <span class="wg-segmented-item text-[11px] font-semibold">1. Akun Email (Selesai)</span>
-                        <span class="wg-segmented-item wg-segmented-item-active text-[11px] font-semibold">2. Tambah Anggota Tim</span>
-                        <a href="{{ route('control-room') }}" wire:navigate class="wg-segmented-item text-[11px]">3. Control Room</a>
+                    <div class="hidden md:flex items-center gap-2 text-[12px] font-medium" style="color: var(--wg-text-secondary);">
+                        <span class="rounded-md px-2.5 py-1 font-semibold" style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);">
+                            Langkah 2 dari 2
+                        </span>
+                        <span>Setup Anggota Awal</span>
                     </div>
-                @elseif(! $isLanding && ! $isAuthPage && ! $isGuestPortal)
+                @elseif(! $isLanding && ! $isAuthPage && ! $isPortal && count($visibleNavItems) > 1)
                     <nav class="hidden lg:flex items-center wg-segmented" aria-label="Navigasi Utama">
-                        @foreach($navItems as $item)
-                            @if($item['visible'])
-                                @php
-                                    $isActive = $routeName === $item['route'];
-                                    $url = route($item['route'], $item['params'] ?? []);
-                                @endphp
-                                <a
-                                    href="{{ $url }}"
-                                    wire:navigate
-                                    class="wg-segmented-item {{ $isActive ? 'wg-segmented-item-active' : '' }}"
-                                >
-                                    {{ $item['label'] }}
-                                </a>
-                            @endif
+                        @foreach($visibleNavItems as $item)
+                            @php
+                                $isActive = $routeName === $item['route'];
+                                $url = route($item['route'], $item['params'] ?? []);
+                            @endphp
+                            <a
+                                href="{{ $url }}"
+                                wire:navigate
+                                @if($isActive) aria-current="page" @endif
+                                class="wg-segmented-item {{ $isActive ? 'wg-segmented-item-active' : '' }}"
+                            >
+                                {{ $item['label'] }}
+                            </a>
                         @endforeach
                     </nav>
                 @endif
@@ -183,14 +197,25 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                             <a href="{{ route('portal') }}" wire:navigate class="text-sm font-medium hover:opacity-75" style="color: var(--wg-text-secondary);">
                                 Portal Lapor
                             </a>
-                            <a
-                                href="{{ route('login') }}"
-                                wire:navigate
-                                class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold hover:opacity-90"
-                                style="background-color: var(--wg-landing-alt); color: var(--wg-text-primary); border: 1px solid var(--wg-border);"
-                            >
-                                Masuk
-                            </a>
+                            @if($user)
+                                <a
+                                    href="{{ route($workspaceHomeRoute) }}"
+                                    wire:navigate
+                                    class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold text-white hover:opacity-95"
+                                    style="background-color: #0066CC;"
+                                >
+                                    Workspace
+                                </a>
+                            @else
+                                <a
+                                    href="{{ route('login') }}"
+                                    wire:navigate
+                                    class="inline-flex items-center justify-center rounded-lg px-5 py-2 text-sm font-semibold hover:opacity-90"
+                                    style="background-color: var(--wg-landing-alt); color: var(--wg-text-primary); border: 1px solid var(--wg-border);"
+                                >
+                                    Masuk
+                                </a>
+                            @endif
                         </nav>
 
                         <button
@@ -213,40 +238,84 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         <a
                             href="{{ route('portal') }}"
                             wire:navigate
-                            class="hidden sm:inline-flex items-center rounded-xl px-3.5 py-2 text-[13px] font-semibold"
+                            class="hidden sm:inline-flex items-center rounded-lg px-3.5 py-2 text-[13px] font-semibold"
                             style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);"
                         >
-                            Portal Pelapor &gt;
+                            Portal Pelapor
                         </a>
                         <button
                             type="button"
                             @click="mobileMenuOpen = !mobileMenuOpen"
                             :aria-expanded="mobileMenuOpen.toString()"
-                            class="sm:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer"
+                            class="sm:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg"
                             style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
                             aria-label="Buka menu navigasi"
                         >
-                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                                 <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                                 <path x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </button>
+                    @elseif($isPortal)
+                        {{-- Daylight / NightShift Toggle on Public Portal --}}
+                        <div class="hidden sm:inline-flex wg-segmented !p-1" role="group" aria-label="Mode Tampilan">
+                            <button
+                                type="button"
+                                @click="setTheme('daylight')"
+                                :aria-pressed="(theme === 'daylight').toString()"
+                                :class="theme === 'daylight' ? 'wg-segmented-item-active' : ''"
+                                class="wg-segmented-item !px-2.5 !py-1 !text-[11px]"
+                            >
+                                Siang
+                            </button>
+                            <button
+                                type="button"
+                                @click="setTheme('night')"
+                                :aria-pressed="(theme === 'night').toString()"
+                                :class="theme === 'night' ? 'wg-segmented-item-active' : ''"
+                                class="wg-segmented-item !px-2.5 !py-1 !text-[11px]"
+                            >
+                                Malam
+                            </button>
+                        </div>
+
+                        @if($user)
+                            <a
+                                href="{{ route($workspaceHomeRoute) }}"
+                                wire:navigate
+                                class="wg-btn-secondary !min-h-[38px] !py-1.5 !px-3.5 !text-[13px]"
+                            >
+                                Kembali ke Workspace
+                            </a>
+                        @else
+                            <a href="{{ route('home') }}" wire:navigate class="hidden sm:inline-flex wg-btn-secondary !min-h-[38px] !py-1.5 !px-3.5 !text-[13px]">
+                                Beranda
+                            </a>
+                            <a
+                                href="{{ route('login') }}"
+                                wire:navigate
+                                class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-semibold"
+                                style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
+                            >
+                                Masuk Tim
+                            </a>
+                        @endif
                     @else
-                        {{-- Standby / Guard Mode Pill --}}
-                        @if(! $isOnboarding && ! $isGuestPortal)
+                        @if($isOnboarding)
+                            <a
+                                href="{{ route('control-room') }}"
+                                wire:navigate
+                                class="hidden sm:inline-flex wg-btn-secondary !min-h-[38px] !py-1.5 !px-3.5 !text-[13px]"
+                            >
+                                Lewati ke Control Room
+                            </a>
+                        @elseif($standbyCount > 0)
                             <div
-                                class="hidden xl:inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold"
-                                style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); color: var(--wg-closed);"
+                                class="hidden xl:inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-semibold"
+                                style="background-color: var(--wg-closed-bg); color: var(--wg-closed);"
                             >
-                                <span>{{ $standbyCount > 0 ? 'Standby Aktif' : 'Live Guard' }}</span>
+                                <span>{{ $standbyCount }} Standby</span>
                             </div>
-                        @elseif($isGuestPortal)
-                            <span
-                                class="hidden sm:inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold"
-                                style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); color: var(--wg-closed);"
-                            >
-                                Jev AI Siap Menerima
-                            </span>
                         @endif
 
                         {{-- Daylight / NightShift Toggle --}}
@@ -254,16 +323,18 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                             <button
                                 type="button"
                                 @click="setTheme('daylight')"
+                                :aria-pressed="(theme === 'daylight').toString()"
                                 :class="theme === 'daylight' ? 'wg-segmented-item-active' : ''"
-                                class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer"
+                                class="wg-segmented-item !px-2.5 !py-1 !text-[11px]"
                             >
                                 Siang
                             </button>
                             <button
                                 type="button"
                                 @click="setTheme('night')"
+                                :aria-pressed="(theme === 'night').toString()"
                                 :class="theme === 'night' ? 'wg-segmented-item-active' : ''"
-                                class="wg-segmented-item !px-2.5 !py-1 !text-[11px] cursor-pointer"
+                                class="wg-segmented-item !px-2.5 !py-1 !text-[11px]"
                             >
                                 Malam
                             </button>
@@ -271,16 +342,20 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
 
                         {{-- User Chip / Auth Menu --}}
                         @if($user)
-                            <div x-data="{ open: false }" class="relative">
+                            <div x-data="{ open: false }" @keydown.escape.window="open = false" class="relative">
                                 <button
                                     type="button"
                                     @click="open = !open"
-                                    class="inline-flex items-center gap-2 rounded-lg py-1 pl-1 pr-3 text-[13px] font-semibold cursor-pointer transition"
+                                    :aria-expanded="open.toString()"
+                                    aria-haspopup="menu"
+                                    aria-label="Menu akun {{ $userDisplay }}"
+                                    class="inline-flex min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 items-center justify-center gap-2 rounded-lg p-1.5 sm:py-1.5 sm:pl-1.5 sm:pr-3 text-[13px] font-semibold"
                                     style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
                                 >
                                     <span
-                                        class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold text-white"
-                                        style="background-color: #0066CC;"
+                                        class="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-semibold text-white"
+                                        style="background-color: var(--wg-brand);"
+                                        aria-hidden="true"
                                     >
                                         {{ $userInitial }}
                                     </span>
@@ -291,37 +366,36 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                                     @click.outside="open = false"
                                     x-transition
                                     x-cloak
-                                    class="wg-card absolute right-0 mt-2 w-56 p-2 z-50"
+                                    role="menu"
+                                    class="wg-popover absolute right-0 mt-2 w-56 p-2 z-50"
                                 >
                                     <div class="px-3 py-2 text-[11px] border-b" style="border-color: var(--wg-border); color: var(--wg-text-secondary);">
                                         Workspace: <strong style="color: var(--wg-text-primary);">{{ $tenantName }}</strong>
                                     </div>
-                                    <a href="{{ route('portal', $activeWorkspace ? ['slug' => $activeWorkspace->slug] : []) }}" wire:navigate class="mt-1 block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-text-primary);">
+                                    <a href="{{ route('portal', $activeWorkspace ? ['slug' => $activeWorkspace->slug] : []) }}" wire:navigate @click="open = false" class="mt-1 block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-text-primary);">
                                         Portal Pelaporan
                                     </a>
-                                    @if($user && $user->role?->value === 'lead')
-                                        <a href="{{ route('onboarding') }}" wire:navigate class="block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-text-primary);">
-                                            Onboarding Anggota
+                                    @if($roleVal === 'lead' && $memberCount < 2)
+                                        <a href="{{ route('onboarding') }}" wire:navigate @click="open = false" class="block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-brand-soft-text);">
+                                            Lanjutkan Setup Tim
                                         </a>
                                     @endif
-                                    <a href="{{ route('login') }}" wire:navigate class="block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-text-primary);">
-                                        Ganti Akun
+                                    <a href="{{ route('home') }}" wire:navigate @click="open = false" class="block rounded-lg px-3 py-2 text-[13px] font-medium hover:opacity-80" style="color: var(--wg-text-primary);">
+                                        Beranda Publik
                                     </a>
-                                    @if($user)
-                                        <form method="POST" action="{{ \Illuminate\Support\Facades\Route::has('auth.logout') ? route('auth.logout') : route('logout.post') }}">
-                                            @csrf
-                                            <button type="submit" class="w-full text-left rounded-lg px-3 py-2 text-[13px] font-semibold cursor-pointer" style="color: var(--wg-open);">
-                                                Keluar
-                                            </button>
-                                        </form>
-                                    @endif
+                                    <form method="POST" action="{{ \Illuminate\Support\Facades\Route::has('auth.logout') ? route('auth.logout') : route('logout.post') }}">
+                                        @csrf
+                                        <button type="submit" class="w-full text-left rounded-lg px-3 py-2 text-[13px] font-semibold" style="color: var(--wg-open);">
+                                            Keluar
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                         @else
                             <a
                                 href="{{ route('login') }}"
                                 wire:navigate
-                                class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] font-semibold"
+                                class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-semibold"
                                 style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
                             >
                                 Masuk Tim
@@ -329,11 +403,12 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         @endif
 
                         {{-- Mobile Hamburger Button --}}
-                        @if(! $isGuestPortal)
+                        @if(! $isPortal)
                             <button
                                 type="button"
                                 @click="mobileMenuOpen = !mobileMenuOpen"
-                                class="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer"
+                                :aria-expanded="mobileMenuOpen.toString()"
+                                class="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg"
                                 style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
                                 aria-label="Buka menu navigasi"
                             >
@@ -382,23 +457,34 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                     >
                         Portal Lapor
                     </a>
-                    <div class="grid grid-cols-2 gap-2.5 pt-2 border-t" style="border-color: var(--wg-landing-rule);">
-                        <a
-                            href="{{ route('login') }}"
-                            wire:navigate
-                            @click="mobileMenuOpen = false"
-                            class="wg-btn-secondary py-2.5 text-center text-sm"
-                        >
-                            Masuk
-                        </a>
-                        <a
-                            href="{{ route('register') }}"
-                            wire:navigate
-                            @click="mobileMenuOpen = false"
-                            class="wg-btn-primary py-2.5 text-center text-sm"
-                        >
-                            Buat Workspace
-                        </a>
+                    <div class="{{ $user ? '' : 'grid grid-cols-2 gap-2.5' }} pt-2 border-t" style="border-color: var(--wg-landing-rule);">
+                        @if($user)
+                            <a
+                                href="{{ route($workspaceHomeRoute) }}"
+                                wire:navigate
+                                @click="mobileMenuOpen = false"
+                                class="wg-btn-primary block w-full py-2.5 text-center text-sm"
+                            >
+                                Buka Workspace
+                            </a>
+                        @else
+                            <a
+                                href="{{ route('login') }}"
+                                wire:navigate
+                                @click="mobileMenuOpen = false"
+                                class="wg-btn-secondary py-2.5 text-center text-sm"
+                            >
+                                Masuk
+                            </a>
+                            <a
+                                href="{{ route('register') }}"
+                                wire:navigate
+                                @click="mobileMenuOpen = false"
+                                class="wg-btn-primary py-2.5 text-center text-sm"
+                            >
+                                Buat Workspace
+                            </a>
+                        @endif
                     </div>
                 </div>
             @elseif($isAuthPage)
@@ -423,13 +509,13 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         href="{{ route('portal') }}"
                         wire:navigate
                         @click="mobileMenuOpen = false"
-                        class="block rounded-xl px-3 py-2.5 text-[13px] font-semibold"
+                        class="block rounded-lg px-3 py-2.5 text-[13px] font-semibold"
                         style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);"
                     >
-                        Portal Pelapor &gt;
+                        Portal Pelapor
                     </a>
                 </div>
-            @elseif(! $isGuestPortal)
+            @elseif(! $isPortal)
                 <div
                     x-show="mobileMenuOpen"
                     x-transition
@@ -437,9 +523,9 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                     class="lg:hidden border-t px-4 py-3 space-y-2"
                     style="background-color: var(--wg-surface); border-color: var(--wg-border);"
                 >
-                    <div class="grid grid-cols-2 gap-2">
-                        @foreach($navItems as $item)
-                            @if($item['visible'])
+                    @if(count($visibleNavItems) > 0)
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach($visibleNavItems as $item)
                                 @php
                                     $isActive = $routeName === $item['route'];
                                     $url = route($item['route'], $item['params'] ?? []);
@@ -453,9 +539,9 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                                 >
                                     {{ $item['label'] }}
                                 </a>
-                            @endif
-                        @endforeach
-                    </div>
+                            @endforeach
+                        </div>
+                    @endif
                     <div class="flex items-center justify-between pt-2 border-t" style="border-color: var(--wg-border);">
                         <span class="text-xs font-semibold" style="color: var(--wg-text-secondary);">Mode Tampilan</span>
                         <div class="wg-segmented !p-1">
@@ -478,28 +564,26 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
             </main>
         @endif
 
-        {{-- Mobile Bottom Navigation Bar (01b Control Room Mobile) --}}
-        @if(! $isLanding && ! $isAuthPage && ! $isOnboarding && ! $isGuestPortal)
+        {{-- Mobile Bottom Navigation Bar (filtered visible items first) --}}
+        @if(! $isLanding && ! $isAuthPage && ! $isOnboarding && ! $isPortal && count($visibleNavItems) > 1)
             <nav
-                class="lg:hidden fixed bottom-3 inset-x-3 z-30 flex items-center justify-around rounded-2xl p-1.5"
-                style="background-color: var(--wg-surface); border: 1px solid var(--wg-border); box-shadow: var(--wg-shadow-card);"
+                class="lg:hidden fixed bottom-3 inset-x-3 z-30 flex items-center justify-around rounded-xl p-1.5 wg-popover"
                 aria-label="Navigasi Bawah"
             >
-                @foreach(array_slice($navItems, 0, 4) as $item)
-                    @if($item['visible'])
-                        @php
-                            $isActive = $routeName === $item['route'];
-                            $url = route($item['route'], $item['params'] ?? []);
-                        @endphp
-                        <a
-                            href="{{ $url }}"
-                            wire:navigate
-                            class="flex-1 rounded-xl py-2 text-center text-xs font-semibold transition"
-                            style="background-color: {{ $isActive ? '#0066CC' : 'transparent' }}; color: {{ $isActive ? '#FFFFFF' : 'var(--wg-text-secondary)' }};"
-                        >
-                            {{ $item['short'] }}
-                        </a>
-                    @endif
+                @foreach(array_slice($visibleNavItems, 0, 4) as $item)
+                    @php
+                        $isActive = $routeName === $item['route'];
+                        $url = route($item['route'], $item['params'] ?? []);
+                    @endphp
+                    <a
+                        href="{{ $url }}"
+                        wire:navigate
+                        @if($isActive) aria-current="page" @endif
+                        class="flex-1 rounded-lg py-2.5 text-center text-xs font-semibold"
+                        style="background-color: {{ $isActive ? 'var(--wg-brand)' : 'transparent' }}; color: {{ $isActive ? '#FFFFFF' : 'var(--wg-text-secondary)' }};"
+                    >
+                        {{ $item['short'] }}
+                    </a>
                 @endforeach
             </nav>
         @endif

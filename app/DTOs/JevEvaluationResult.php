@@ -1,19 +1,29 @@
 <?php
 
-/*
- * INSTRUKSI ATNAN (Branch: feat/backend-engine)
- * ---------------------------------------------------------------------------
- * Buat readonly DTO: App\DTOs\JevEvaluationResult
- * Properti:
- * - DecisionSource $source ('jev' | 'fallback')
- * - float $criticalBlockerProb
- * - float $recoveryViolationProb
- * - int $cognitiveWeight (1..5)
- * - float $stickyRevisionProb
- * - Department $recommendedDomain
- * - string $recommendedAction ('allow'|'throttle_to_digest'|'reroute_to_peer'|'trip_circuit_breaker')
- * - ?int $selectedMemberId
- * - float $confidence (0.000..1.000)
- * - array $rawResponse
- * - array $stateSnapshot
- */
+declare(strict_types=1);
+
+namespace App\DTOs;
+
+use App\Enums\DecisionSource;
+use App\Enums\Department;
+
+readonly class JevEvaluationResult
+{
+    /**
+     * @param  array<string, mixed>  $rawResponse
+     * @param  array<string, mixed>  $stateSnapshot
+     */
+    public function __construct(
+        public DecisionSource $source,
+        public float $criticalBlockerProb,
+        public float $recoveryViolationProb,
+        public int $cognitiveWeight,
+        public float $stickyRevisionProb,
+        public Department $recommendedDomain,
+        public string $recommendedAction,
+        public ?int $selectedMemberId,
+        public float $confidence,
+        public array $rawResponse,
+        public array $stateSnapshot,
+    ) {}
+}

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CircuitState;
 use App\Enums\Department;
+use App\Enums\MemberAvailability;
 use Database\Factories\MemberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,6 +24,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'shift_end',
     'active_load_pct',
     'circuit_state',
+    'availability_status',
+    'availability_note',
+    'availability_updated_at',
     'deep_focus_until',
     'cooldown_until',
     'circuit_tripped_until',
@@ -39,15 +43,22 @@ class Member extends Model
         return [
             'department' => Department::class,
             'circuit_state' => CircuitState::class,
+            'availability_status' => MemberAvailability::class,
             'skills' => 'array',
             'is_standby' => 'boolean',
             'active_load_pct' => 'integer',
+            'availability_updated_at' => 'datetime',
             'deep_focus_until' => 'datetime',
             'cooldown_until' => 'datetime',
             'circuit_tripped_until' => 'datetime',
             'late_night_count_48h' => 'integer',
             'protected_count' => 'integer',
         ];
+    }
+
+    public function isAvailable(): bool
+    {
+        return ($this->availability_status ?? MemberAvailability::AVAILABLE)->isAvailable();
     }
 
     public function workspace(): BelongsTo
