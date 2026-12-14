@@ -137,7 +137,7 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                 <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
                     Kapasitas Anggota ({{ $workspace->name }})
                 </h2>
-                <div class="wg-segmented" role="group" aria-label="Filter divisi anggota">
+                <div class="wg-segmented" role="group" aria-label="Filter kategori anggota">
                     <button
                         type="button"
                         wire:click="$set('divisionFilter', 'all')"
@@ -146,22 +146,16 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                     >
                         Semua ({{ $totalMembers }})
                     </button>
-                    <button
-                        type="button"
-                        wire:click="$set('divisionFilter', 'tech')"
-                        aria-pressed="{{ $divisionFilter === 'tech' ? 'true' : 'false' }}"
-                        class="wg-segmented-item !px-3 !py-1 !text-[12px] {{ $divisionFilter === 'tech' ? 'wg-segmented-item-active' : '' }}"
-                    >
-                        IT &amp; Teknis
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="$set('divisionFilter', 'ops')"
-                        aria-pressed="{{ $divisionFilter === 'ops' ? 'true' : 'false' }}"
-                        class="wg-segmented-item !px-3 !py-1 !text-[12px] {{ $divisionFilter === 'ops' ? 'wg-segmented-item-active' : '' }}"
-                    >
-                        Ops &amp; Finance
-                    </button>
+                    @foreach($workspaceDepartments as $dept)
+                        <button
+                            type="button"
+                            wire:click="$set('divisionFilter', @js($dept['name']))"
+                            aria-pressed="{{ strcasecmp($divisionFilter, $dept['name']) === 0 ? 'true' : 'false' }}"
+                            class="wg-segmented-item !px-3 !py-1 !text-[12px] {{ strcasecmp($divisionFilter, $dept['name']) === 0 ? 'wg-segmented-item-active' : '' }}"
+                        >
+                            {{ $dept['name'] }} ({{ $dept['count'] }})
+                        </button>
+                    @endforeach
                 </div>
             </div>
 
@@ -195,7 +189,7 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                                         @endif
                                     </div>
                                     <div class="text-[12px] truncate" style="color: var(--wg-text-secondary);">
-                                        {{ $member->role_title }} · {{ $member->department?->value }}
+                                        {{ $member->role_title }} · {{ $member->department }}
                                     </div>
                                     <div class="text-[11px] truncate" style="color: var(--wg-text-secondary);">
                                         {{ implode(', ', $member->skills ?? []) }}
@@ -512,7 +506,7 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                         <select id="override-member" wire:model="overrideMemberId" class="wg-input">
                             @foreach($allMembers as $m)
                                 <option value="{{ $m->id }}" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">
-                                    {{ $m->name }} ({{ $m->department?->value }} - {{ $m->active_load_pct }}% / {{ $m->circuit_state?->value }}{{ ! $m->isAvailable() ? ' · Tidak Tersedia' : '' }})
+                                    {{ $m->name }} ({{ $m->department }} - {{ $m->active_load_pct }}% / {{ $m->circuit_state?->value }}{{ ! $m->isAvailable() ? ' · Tidak Tersedia' : '' }})
                                 </option>
                             @endforeach
                         </select>

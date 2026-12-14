@@ -97,9 +97,9 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau persentase beban inter
                         <legend class="wg-label">Kategori masalah</legend>
                         <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                             @foreach([
-                                'incident' => 'Insiden / Sistem',
-                                'bug' => 'Bug / Error',
-                                'complaint' => 'Komplain CS',
+                                'incident' => 'Darurat / Insiden',
+                                'bug' => 'Kendala / Error',
+                                'complaint' => 'Komplain',
                                 'revision' => 'Revisi / Perubahan',
                                 'request' => 'Permintaan',
                             ] as $val => $label)

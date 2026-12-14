@@ -187,7 +187,7 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                         <div class="space-y-1.5">
                             <div class="flex items-center justify-between text-[12px]">
                                 <span class="font-semibold" style="color: var(--wg-text-primary);">
-                                    {{ $m->name }} <span class="font-normal" style="color: var(--wg-text-secondary);">({{ $m->department?->value }})</span>
+                                    {{ $m->name }} <span class="font-normal" style="color: var(--wg-text-secondary);">({{ $m->department }})</span>
                                 </span>
                                 <span class="font-mono font-semibold tabular-nums" style="color: var(--wg-text-secondary);">
                                     {{ $m->active_load_pct }}%
@@ -227,10 +227,10 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                     @endforeach
                 </select>
 
-                <select wire:model.live="filterDepartment" aria-label="Filter divisi" class="wg-input !min-h-[38px] !py-1.5 !text-xs">
-                    <option value="all" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Semua Divisi</option>
+                <select wire:model.live="filterDepartment" aria-label="Filter kategori" class="wg-input !min-h-[38px] !py-1.5 !text-xs">
+                    <option value="all" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Semua Kategori</option>
                     @foreach($departments as $dept)
-                        <option value="{{ $dept->value }}" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">{{ $dept->value }}</option>
+                        <option value="{{ $dept }}" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">{{ $dept }}</option>
                     @endforeach
                 </select>
 
@@ -279,7 +279,7 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                         <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
                             {{ $log->ticket?->title ?? 'Evaluasi Tiket' }}
                             @if($log->targetMember)
-                                → {{ $log->targetMember->name }} ({{ $log->targetMember->department?->value }})
+                                → {{ $log->targetMember->name }} ({{ $log->targetMember->department }})
                             @endif
                         </div>
 

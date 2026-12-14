@@ -36,7 +36,7 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
                             Workspace Fokus Pribadi
                         </h1>
                         <p class="mt-0.5 text-[13px]" style="color: var(--wg-text-secondary);">
-                            {{ $activeMember->name }} ({{ $activeMember->role_title }} · {{ $activeMember->department?->value }}) · Satu tugas aktif agar fokus terjaga
+                            {{ $activeMember->name }} ({{ $activeMember->role_title }} · {{ $activeMember->department }}) · Satu tugas aktif agar fokus terjaga
                         </p>
                     </div>
 
@@ -54,7 +54,7 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
                                         @selected($m->id === $activeMember->id)
                                         style="background-color: var(--wg-surface); color: var(--wg-text-primary);"
                                     >
-                                        Lihat {{ $m->name }} ({{ $m->is_standby ? 'Standby' : $m->department?->value }})
+                                        Lihat {{ $m->name }} ({{ $m->is_standby ? 'Standby' : $m->department }})
                                     </option>
                                 @endforeach
                             </select>

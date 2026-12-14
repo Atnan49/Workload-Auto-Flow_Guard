@@ -56,12 +56,37 @@ Tampilan halaman /onboarding (TeamOnboarding) — Editorial Daylight / NightShif
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="onb-dept" class="wg-label">Divisi / unit kerja</label>
-                        <select id="onb-dept" wire:model="department" class="wg-input">
+                        <label for="onb-dept" class="wg-label">Kategori / divisi karyawan</label>
+                        <input
+                            id="onb-dept"
+                            type="text"
+                            list="onb-dept-list"
+                            wire:model="department"
+                            maxlength="24"
+                            placeholder="Contoh: Operasional, Farmasi, Gudang, IT"
+                            class="wg-input"
+                            required
+                        >
+                        <datalist id="onb-dept-list">
                             @foreach($departments as $dept)
-                                <option value="{{ $dept->value }}" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">{{ $dept->value }}</option>
+                                <option value="{{ $dept }}"></option>
                             @endforeach
-                        </select>
+                        </datalist>
+                        @if(count($departments) > 0)
+                            <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                @foreach(array_slice($departments, 0, 6) as $dept)
+                                    <button
+                                        type="button"
+                                        wire:click="$set('department', @js($dept))"
+                                        class="rounded-md px-2 py-0.5 text-[11px] font-medium"
+                                        style="background-color: {{ strcasecmp($department, $dept) === 0 ? 'var(--wg-brand-soft)' : 'var(--wg-subtle)' }}; color: {{ strcasecmp($department, $dept) === 0 ? 'var(--wg-brand-soft-text)' : 'var(--wg-text-secondary)' }};"
+                                    >
+                                        {{ $dept }}
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
+                        @error('department') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
 
                     <div>
@@ -70,7 +95,7 @@ Tampilan halaman /onboarding (TeamOnboarding) — Editorial Daylight / NightShif
                             id="onb-role-title"
                             type="text"
                             wire:model="roleTitle"
-                            placeholder="Backend Developer"
+                            placeholder="Contoh: Apoteker, Staff Gudang, Backend Developer"
                             class="wg-input"
                             required
                         >
@@ -123,12 +148,12 @@ Tampilan halaman /onboarding (TeamOnboarding) — Editorial Daylight / NightShif
                 </div>
 
                 <div>
-                    <label for="onb-skills" class="wg-label">Keahlian / tag penugasan otomatis (pisahkan dengan koma)</label>
+                    <label for="onb-skills" class="wg-label">Keahlian / kata kunci tugas (pisahkan dengan koma)</label>
                     <input
                         id="onb-skills"
                         type="text"
                         wire:model="skillsInput"
-                        placeholder="backend, database, api, checkout"
+                        placeholder="Contoh: resep, stok obat, pengiriman, kasir, backend, api"
                         class="wg-input"
                         required
                     >
@@ -203,7 +228,7 @@ Tampilan halaman /onboarding (TeamOnboarding) — Editorial Daylight / NightShif
                                     @endif
                                 </div>
                                 <div class="text-[12px] truncate" style="color: var(--wg-text-secondary);">
-                                    {{ $member->department?->value }} · {{ implode(', ', $member->skills ?? []) }}
+                                    {{ $member->department }} · {{ implode(', ', $member->skills ?? []) }}
                                     @if($member->user)
                                         · {{ $member->user->email }}
                                     @endif

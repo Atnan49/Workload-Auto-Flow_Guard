@@ -185,7 +185,7 @@ Tampilan halaman /cs-desk (CsDesk, wire:poll.2s) — Editorial Daylight / NightS
                         @if($selectedTicket->status === \App\Enums\TicketStatus::CS_TRIAGE)
                             Evaluasi Tier-1 di Meja CS atau Eskalasi ke WafGuard Jev
                         @elseif($selectedTicket->assignedMember)
-                            Ditangani oleh {{ $selectedTicket->assignedMember->name }} ({{ $selectedTicket->assignedMember->department?->value }})
+                            Ditangani oleh {{ $selectedTicket->assignedMember->name }} ({{ $selectedTicket->assignedMember->department }})
                         @else
                             {{ $selectedTicket->status->labelPelapor() }}
                         @endif

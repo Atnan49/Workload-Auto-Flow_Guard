@@ -156,7 +156,7 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
             >
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                        Direktori Anggota &amp; Skill Lintas Divisi ({{ $members->count() }} aktif)
+                        Direktori Anggota &amp; Skill Lintas Kategori ({{ $members->count() }} aktif)
                     </h2>
                     <button type="button" wire:click="openCreateMember" class="wg-btn-primary !min-h-[36px] !py-1.5 !px-3.5 !text-xs">
                         + Tambah Anggota &amp; Akun
@@ -173,7 +173,7 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                             <div class="min-w-0 space-y-1">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                                        {{ $member->name }} · {{ $member->role_title }} ({{ $member->department?->value }})
+                                        {{ $member->name }} · {{ $member->role_title }} ({{ $member->department }})
                                     </span>
                                     <x-circuit-badge :state="$member->circuit_state" />
                                     @if($isUnavailable)
@@ -413,23 +413,50 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                             @error('memberName') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label for="m-dept" class="wg-label">Divisi</label>
-                            <select id="m-dept" wire:model="memberDepartment" class="wg-input">
+                            <label for="m-dept" class="wg-label">Kategori / divisi</label>
+                            <input
+                                id="m-dept"
+                                type="text"
+                                list="settings-dept-list"
+                                wire:model="memberDepartment"
+                                maxlength="24"
+                                placeholder="Ketik atau pilih (mis. Farmasi, Gudang, IT)"
+                                class="wg-input"
+                                required
+                            >
+                            <datalist id="settings-dept-list">
                                 @foreach($departments as $dept)
-                                    <option value="{{ $dept->value }}" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">{{ $dept->value }}</option>
+                                    <option value="{{ $dept }}"></option>
                                 @endforeach
-                            </select>
+                            </datalist>
+                            @if(count($departments) > 0)
+                                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                    @foreach(array_slice($departments, 0, 6) as $dept)
+                                        <button
+                                            type="button"
+                                            wire:click="$set('memberDepartment', @js($dept))"
+                                            class="rounded-md px-2 py-0.5 text-[11px] font-medium"
+                                            style="background-color: {{ strcasecmp((string) $memberDepartment, $dept) === 0 ? 'var(--wg-brand-soft)' : 'var(--wg-subtle)' }}; color: {{ strcasecmp((string) $memberDepartment, $dept) === 0 ? 'var(--wg-brand-soft-text)' : 'var(--wg-text-secondary)' }};"
+                                        >
+                                            {{ $dept }}
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+                            @error('memberDepartment') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                         </div>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                             <label for="m-role-title" class="wg-label">Jabatan / peran</label>
-                            <input id="m-role-title" type="text" wire:model="memberRoleTitle" placeholder="Backend Developer" class="wg-input" required>
+                            <input id="m-role-title" type="text" wire:model="memberRoleTitle" placeholder="Apoteker / Staff Gudang / Dev" class="wg-input" required>
+                            @error('memberRoleTitle') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label for="m-skills" class="wg-label">Tag keahlian (pisahkan koma)</label>
-                            <input id="m-skills" type="text" wire:model="memberSkills" placeholder="backend, database, api" class="wg-input" required>
+                            <input id="m-skills" type="text" wire:model="memberSkills" placeholder="resep, stok, invoice, api" class="wg-input" required>
+                            @error('memberSkills') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                         </div>
                     </div>
 

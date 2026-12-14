@@ -386,4 +386,54 @@ class FrontendUiTest extends TestCase
             ->assertSee('Masuk')
             ->assertSee('Buat Workspace');
     }
+
+    public function test_custom_non_it_categories_normalize_and_filter_dynamically(): void
+    {
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
+
+        $this->actingAs($lead)->withSession(['active_workspace_id' => $company->id]);
+
+        Livewire::test(TeamSettings::class)
+            ->call('openCreateMember')
+            ->set('memberName', 'Sinta Apoteker')
+            ->set('memberDepartment', 'Farmasi')
+            ->set('memberRoleTitle', 'Apoteker Penanggung Jawab')
+            ->set('memberSkills', 'resep, obat, stok vaksin')
+            ->set('provisionAccount', false)
+            ->call('saveMember')
+            ->assertHasNoErrors();
+
+        Livewire::test(TeamSettings::class)
+            ->call('openCreateMember')
+            ->set('memberName', 'Rafi Asisten')
+            ->set('memberDepartment', '  farmasi  ')
+            ->set('memberRoleTitle', 'Asisten Apoteker')
+            ->set('memberSkills', 'racik, etiket')
+            ->set('provisionAccount', false)
+            ->call('saveMember')
+            ->assertHasNoErrors();
+
+        $this->assertSame(
+            ['Farmasi', 'Farmasi'],
+            Member::where('workspace_id', $company->id)
+                ->whereIn('name', ['Sinta Apoteker', 'Rafi Asisten'])
+                ->orderBy('id')
+                ->pluck('department')
+                ->all()
+        );
+
+        Livewire::test(ControlRoom::class)
+            ->assertSee('Farmasi')
+            ->set('divisionFilter', 'Farmasi')
+            ->assertSee('Sinta Apoteker')
+            ->assertSee('Rafi Asisten')
+            ->assertDontSee('Nadia Permata');
+
+        $this->get('/audit')
+            ->assertStatus(200)
+            ->assertSee('Semua Kategori')
+            ->assertSee('Farmasi');
+    }
 }
