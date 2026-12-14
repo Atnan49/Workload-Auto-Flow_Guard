@@ -37,11 +37,10 @@ function mountBuddy(container) {
 
     container.dataset.jevMounted = '1';
     const compact = container.dataset.jevCompact === '1';
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.domElement.className = 'block h-full w-full cursor-pointer select-none';
+    renderer.domElement.className = 'block h-full w-full cursor-grab active:cursor-grabbing select-none touch-none';
     renderer.domElement.setAttribute('aria-hidden', 'true');
     if (fallback) {
         fallback.classList.add('hidden');
@@ -75,6 +74,7 @@ function mountBuddy(container) {
     shadowMesh.position.y = -1.78;
     scene.add(shadowMesh);
 
+    let bubbleGroup = null;
     if (!compact) {
         // Subtle orbit ring + floating cute bubbles matching jev-buddy.svg
         const ringGeo = new THREE.TorusGeometry(2.15, 0.018, 12, 64);
@@ -88,7 +88,7 @@ function mountBuddy(container) {
             { color: 0x93c5fd, r: 0.13, pos: [2.1, -0.85, 0.2] },
             { color: 0x0066cc, r: 0.09, pos: [1.9, 1.1, 0.35] },
         ];
-        const bubbleGroup = new THREE.Group();
+        bubbleGroup = new THREE.Group();
         bubbles.forEach((b) => {
             const m = new THREE.Mesh(
                 new THREE.SphereGeometry(b.r, 20, 20),
@@ -225,38 +225,82 @@ function mountBuddy(container) {
     rightArmPivot.add(rightArm);
     bodyGroup.add(rightArmPivot);
 
-    // Interactive state: pointer tracking + click spin/wave greeting
+    // Interactive state: pointer tracking, drag rotation, and click jump + 360 spin + wave
     let pointerX = 0;
     let pointerY = 0;
-    let spinBoost = 0;
-    let waveUntil = performance.now() + 2600;
-
-    const onPointerMove = (e) => {
-        const rect = container.getBoundingClientRect();
-        if (!rect.width || !rect.height) {
-            return;
-        }
-        pointerX = THREE.MathUtils.clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
-        pointerY = THREE.MathUtils.clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1);
-    };
+    let spinTarget = 0;
+    let spinCurrent = 0;
+    let dragRotY = 0;
+    let dragRotX = 0;
+    let isDragging = false;
+    let dragMoved = false;
+    let lastClientX = 0;
+    let lastClientY = 0;
+    let jumpVel = 0;
+    let jumpOffset = 0;
+    let squash = 0;
+    let waveUntil = performance.now() + 2800;
 
     const triggerGreeting = () => {
-        if (reducedMotion) {
-            return;
-        }
-        spinBoost = Math.PI * 2;
-        waveUntil = performance.now() + 2400;
+        // Cumulative full 360° spin + happy hop + enthusiastic wave!
+        spinTarget += Math.PI * 2;
+        jumpVel = 2.6;
+        squash = 0.22;
+        waveUntil = performance.now() + 2600;
     };
 
-    container.addEventListener('pointermove', onPointerMove, { passive: true });
-    container.addEventListener('pointerenter', () => {
+    const canvas = renderer.domElement;
+
+    canvas.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        dragMoved = false;
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+        canvas.setPointerCapture?.(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+        const rect = container.getBoundingClientRect();
+        if (rect.width && rect.height) {
+            pointerX = THREE.MathUtils.clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
+            pointerY = THREE.MathUtils.clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1);
+        }
+
+        if (isDragging) {
+            const dx = e.clientX - lastClientX;
+            const dy = e.clientY - lastClientY;
+            if (Math.abs(dx) + Math.abs(dy) > 4) {
+                dragMoved = true;
+            }
+            dragRotY += dx * 0.015;
+            dragRotX = THREE.MathUtils.clamp(dragRotX + dy * 0.01, -0.55, 0.55);
+            lastClientX = e.clientX;
+            lastClientY = e.clientY;
+        }
+    });
+
+    const endDrag = (e) => {
+        if (!isDragging) {
+            return;
+        }
+        isDragging = false;
+        canvas.releasePointerCapture?.(e.pointerId);
+        if (!dragMoved) {
+            triggerGreeting();
+        }
+    };
+
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', () => {
+        isDragging = false;
+    });
+    canvas.addEventListener('pointerenter', () => {
         waveUntil = Math.max(waveUntil, performance.now() + 1800);
     });
-    container.addEventListener('pointerleave', () => {
+    canvas.addEventListener('pointerleave', () => {
         pointerX = 0;
         pointerY = 0;
     });
-    container.addEventListener('click', triggerGreeting);
 
     const resize = () => {
         const w = container.clientWidth || (compact ? 64 : 360);
@@ -270,9 +314,7 @@ function mountBuddy(container) {
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
     ro?.observe(container);
 
-    let rafId = 0;
     let lastTime = performance.now();
-    let spinAngle = 0;
 
     const animate = (now) => {
         if (!container.isConnected) {
@@ -285,53 +327,68 @@ function mountBuddy(container) {
         lastTime = now;
         const t = now * 0.001;
 
-        if (!reducedMotion) {
-            // Gentle floating + playful sway/spin
-            const bob = Math.sin(t * 2.3) * 0.14;
-            bodyGroup.position.y = bob;
-            shadowMesh.scale.set(1.2 - bob * 0.35, 0.45 - bob * 0.1, 1);
-
-            if (spinBoost > 0.01) {
-                const step = spinBoost * Math.min(1, dt * 6.5);
-                spinAngle += step;
-                spinBoost -= step;
-            } else {
-                spinAngle = 0;
-                spinBoost = 0;
+        // Cute hop physics on click
+        if (jumpOffset > 0 || jumpVel !== 0) {
+            jumpOffset += jumpVel * dt;
+            jumpVel -= 9.5 * dt;
+            if (jumpOffset <= 0) {
+                jumpOffset = 0;
+                jumpVel = 0;
+                squash = -0.14;
             }
+        }
+        squash = THREE.MathUtils.lerp(squash, 0, Math.min(1, dt * 10));
+        bodyGroup.scale.set(1 - squash * 0.5, 1 + squash, 1 - squash * 0.5);
 
-            const autoTurn = Math.sin(t * 1.15) * 0.38;
-            const targetY = autoTurn + pointerX * 0.42 + spinAngle;
-            const targetX = Math.cos(t * 1.5) * 0.06 + pointerY * 0.22;
-            const targetZ = Math.sin(t * 1.15) * 0.06;
+        // Gentle floating + hop
+        const bob = Math.sin(t * 2.5) * 0.15 + jumpOffset;
+        bodyGroup.position.y = bob;
+        const shadowScale = Math.max(0.55, 1.2 - bob * 0.35);
+        shadowMesh.scale.set(shadowScale, shadowScale * 0.38, 1);
 
-            bodyGroup.rotation.y = THREE.MathUtils.lerp(bodyGroup.rotation.y, targetY, 0.14);
-            bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, targetX, 0.12);
-            bodyGroup.rotation.z = THREE.MathUtils.lerp(bodyGroup.rotation.z, targetZ, 0.12);
-
-            // Halo spin
-            haloGroup.rotation.y = t * 1.8;
-            haloGroup.position.y = 1.48 + Math.sin(t * 3.1) * 0.04;
-
-            // Periodic cute wave greeting (every ~5s or on hover/click)
-            const periodicWave = (t % 5.5) < 1.9;
-            const isWaving = now < waveUntil || periodicWave;
-            const targetWave = isWaving ? 0.55 + Math.sin(t * 13) * 0.45 : Math.sin(t * 2.2) * 0.08;
-            rightArmPivot.rotation.z = THREE.MathUtils.lerp(rightArmPivot.rotation.z, targetWave, 0.22);
-            leftArmPivot.rotation.z = Math.sin(t * 2.2 + 1.2) * 0.1;
-
-            // Cute eye blink every ~3.6s
-            const blinkCycle = t % 3.6;
-            const blinkScale = blinkCycle > 3.44 ? 0.12 : 1;
-            leftEye.scale.y = THREE.MathUtils.lerp(leftEye.scale.y, blinkScale, 0.45);
-            rightEye.scale.y = leftEye.scale.y;
+        if (bubbleGroup) {
+            bubbleGroup.rotation.z = Math.sin(t * 0.7) * 0.08;
+            bubbleGroup.position.y = Math.cos(t * 1.8) * 0.08;
         }
 
+        // Smoothly ease cumulative 360° click spins + gently relax drag offset when released
+        spinCurrent = THREE.MathUtils.lerp(spinCurrent, spinTarget, Math.min(1, dt * 7));
+        if (!isDragging) {
+            dragRotY = THREE.MathUtils.lerp(dragRotY, 0, Math.min(1, dt * 2.2));
+            dragRotX = THREE.MathUtils.lerp(dragRotX, 0, Math.min(1, dt * 3));
+        }
+
+        const autoTurn = Math.sin(t * 1.3) * 0.45;
+        const targetY = autoTurn + pointerX * 0.48 + spinCurrent + dragRotY;
+        const targetX = Math.cos(t * 1.6) * 0.07 + pointerY * 0.25 + dragRotX;
+        const targetZ = Math.sin(t * 1.3) * 0.07;
+
+        bodyGroup.rotation.y = THREE.MathUtils.lerp(bodyGroup.rotation.y, targetY, 0.18);
+        bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, targetX, 0.16);
+        bodyGroup.rotation.z = THREE.MathUtils.lerp(bodyGroup.rotation.z, targetZ, 0.14);
+
+        // Halo spin
+        haloGroup.rotation.y = t * 2.1;
+        haloGroup.position.y = 1.48 + Math.sin(t * 3.2) * 0.04;
+
+        // Periodic cute wave greeting (every ~5s or on hover/click)
+        const periodicWave = (t % 5.2) < 2.0;
+        const isWaving = now < waveUntil || periodicWave;
+        const targetWave = isWaving ? 0.65 + Math.sin(t * 14) * 0.5 : Math.sin(t * 2.2) * 0.1;
+        rightArmPivot.rotation.z = THREE.MathUtils.lerp(rightArmPivot.rotation.z, targetWave, 0.25);
+        leftArmPivot.rotation.z = Math.sin(t * 2.2 + 1.2) * 0.12 - jumpOffset * 0.4;
+
+        // Cute eye blink every ~3.4s
+        const blinkCycle = t % 3.4;
+        const blinkScale = blinkCycle > 3.24 ? 0.1 : 1;
+        leftEye.scale.y = THREE.MathUtils.lerp(leftEye.scale.y, blinkScale, 0.48);
+        rightEye.scale.y = leftEye.scale.y;
+
         renderer.render(scene, camera);
-        rafId = requestAnimationFrame(animate);
+        requestAnimationFrame(animate);
     };
 
-    rafId = requestAnimationFrame(animate);
+    requestAnimationFrame(animate);
 }
 
 export function initJevBuddy3D() {
