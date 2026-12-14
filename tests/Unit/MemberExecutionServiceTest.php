@@ -66,4 +66,46 @@ class MemberExecutionServiceTest extends TestCase
         $this->assertSame(DecisionAction::REROUTE, $helpLog->action);
         $this->assertSame($peer->id, $breakTask->fresh()->assigned_member_id);
     }
+
+    public function test_request_help_does_not_dump_across_departments_and_after_hours_completion_increments_late_night_count(): void
+    {
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+            'simulated_clock' => '22:30',
+            'red_threshold' => 85,
+        ]);
+
+        $itMember = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'late_night_count_48h' => 0,
+        ]);
+        $csMember = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::CS,
+            'active_load_pct' => 0,
+        ]);
+
+        $ticket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'assigned_member_id' => $itMember->id,
+            'status' => TicketStatus::ASSIGNED,
+            'cognitive_weight' => 3,
+        ]);
+
+        $service = app(MemberExecutionService::class);
+        $log = $service->requestHelp($ticket, $itMember);
+        $this->assertSame(DecisionAction::ESCALATE_LEAD, $log->action);
+        $this->assertNotSame($csMember->id, $ticket->fresh()->assigned_member_id);
+
+        $afterHoursTicket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'assigned_member_id' => $itMember->id,
+            'status' => TicketStatus::IN_PROGRESS,
+            'cognitive_weight' => 2,
+        ]);
+        $service->completeTicket($afterHoursTicket, $itMember->fresh(), 'Fixed emergency.');
+        $this->assertSame(1, $itMember->fresh()->late_night_count_48h);
+    }
 }

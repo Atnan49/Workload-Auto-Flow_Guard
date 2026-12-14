@@ -146,6 +146,7 @@ class SecurityHardeningTest extends TestCase
         $backendUser->member->update([
             'availability_status' => MemberAvailability::SICK,
             'availability_note' => 'Demam tinggi',
+            'circuit_state' => \App\Enums\CircuitState::OPEN,
         ]);
 
         $this->actingAs($lead)->withSession(['active_workspace_id' => $company->id]);
@@ -167,5 +168,6 @@ class SecurityHardeningTest extends TestCase
 
         $this->assertSame(MemberAvailability::AVAILABLE, $backendUser->member->fresh()->availability_status);
         $this->assertNull($backendUser->member->fresh()->availability_note);
+        $this->assertSame(\App\Enums\CircuitState::CLOSED, $backendUser->member->fresh()->circuit_state);
     }
 }

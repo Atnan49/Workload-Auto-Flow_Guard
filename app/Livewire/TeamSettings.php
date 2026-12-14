@@ -19,6 +19,7 @@ use App\Enums\UserRole;
 use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\Member;
 use App\Models\User;
+use App\Services\TelemetryCalculator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -276,6 +277,8 @@ class TeamSettings extends Component
             'availability_note' => null,
             'availability_updated_at' => now(),
         ]);
+
+        app(TelemetryCalculator::class)->recomputeMember($member->fresh());
 
         $this->flashMessage = "Status {$member->name} dikembalikan ke Siap Bekerja.";
     }

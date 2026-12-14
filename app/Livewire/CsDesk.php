@@ -238,13 +238,13 @@ class CsDesk extends Component
                 || str_contains(mb_strtolower((string) $t->reporter_name), $q);
         })->values();
 
-        $selectedTicket = $allTickets->firstWhere('id', $this->selectedTicketId)
-            ?? $filtered->first()
-            ?? $allTickets->first();
+        $selectedTicket = $filtered->firstWhere('id', $this->selectedTicketId)
+            ?? $filtered->first();
 
         $selectedDecision = $selectedTicket?->decisionLogs?->first();
 
         $standbyCandidate = Member::where('workspace_id', $workspace->id)
+            ->where('availability_status', \App\Enums\MemberAvailability::AVAILABLE->value)
             ->where('circuit_state', CircuitState::CLOSED)
             ->orderByDesc('is_standby')
             ->orderBy('active_load_pct')

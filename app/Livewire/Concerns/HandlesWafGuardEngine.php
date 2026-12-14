@@ -34,9 +34,11 @@ trait HandlesWafGuardEngine
 
     protected function isWithinWorkHoursFor(Workspace $workspace, CarbonImmutable $at): bool
     {
+        $start = $workspace->work_start ?: '09:00';
+        $end = $workspace->work_end ?: '18:00';
         $hm = $at->format('H:i');
 
-        return $hm >= ($workspace->work_start ?: '09:00') && $hm <= ($workspace->work_end ?: '18:00');
+        return $start <= $end ? ($hm >= $start && $hm <= $end) : ($hm >= $start || $hm <= $end);
     }
 
     protected function recomputeMemberTelemetry(Member $member, Workspace $workspace): Member

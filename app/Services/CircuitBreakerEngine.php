@@ -26,19 +26,30 @@ class CircuitBreakerEngine
         private readonly JevDecisionService $jev,
     ) {}
 
-    public function routeTicket(Ticket $ticket): DecisionLog
+    public function routeTicket(Ticket $ticket, bool $forceDaytime = false): DecisionLog
     {
         $workspace = $ticket->workspace;
+        $wallNow = CarbonImmutable::now($workspace->timezone ?: 'Asia/Jakarta');
         $now = $this->telemetry->effectiveNow($workspace);
+        if ($forceDaytime && ! $this->isWithinWorkspaceHours($workspace, $now)) {
+            $now = $now->setTimeFromTimeString($workspace->work_start ?: '09:00');
+        }
 
-        return DB::transaction(function () use ($ticket, $workspace, $now): DecisionLog {
+        return DB::transaction(function () use ($ticket, $workspace, $now, $wallNow, $forceDaytime): DecisionLog {
             $members = Member::where('workspace_id', $workspace->id)
                 ->lockForUpdate()
                 ->orderBy('active_load_pct')
-                ->get();
+                ->get()
+                ->map(function (Member $member) use ($wallNow): Member {
+                    if ($member->isAvailable() && $this->telemetry->hasExpiredWindows($member, $wallNow)) {
+                        return $this->telemetry->recomputeMember($member, $wallNow);
+                    }
+
+                    return $member;
+                });
 
             $eval = $this->jev->evaluate($workspace, $ticket, $members, $now);
-            $withinWorkspaceHours = $this->isWithinWorkspaceHours($workspace, $now);
+            $withinWorkspaceHours = $forceDaytime || $this->isWithinWorkspaceHours($workspace, $now);
 
             $preferred = $this->resolvePreferredMember($members, $eval);
             $action = DecisionAction::ALLOW;
@@ -48,7 +59,13 @@ class CircuitBreakerEngine
             $scheduledAt = null;
             $reason = "Kapasitas {$preferred?->name} ({$preferred?->active_load_pct}%) aman untuk menangani tiket ini.";
 
-            if ((! $withinWorkspaceHours || $eval->recoveryViolationProb >= 0.70) && $eval->criticalBlockerProb < 0.65) {
+            $preferredOutsideShift = $preferred !== null && ! $this->telemetry->isWithinWorkHours($workspace, $preferred, $now);
+            $anyHealthyInShift = $members->contains(fn (Member $m): bool => $m->isAvailable()
+                && $m->circuit_state === CircuitState::CLOSED
+                && $this->telemetry->isWithinWorkHours($workspace, $m, $now));
+
+            if ((! $withinWorkspaceHours || ($preferredOutsideShift && ! $anyHealthyInShift && $eval->recoveryViolationProb >= 0.70))
+                && $eval->criticalBlockerProb < 0.65) {
                 $action = DecisionAction::THROTTLE;
                 $newStatus = TicketStatus::QUEUED_DIGEST;
                 $targetMember = null;
@@ -57,12 +74,14 @@ class CircuitBreakerEngine
                 $protectedMember?->increment('protected_count');
                 $reason = "Di luar jam kerja ({$now->format('H:i')} WIB) & non-kritis: ditahan ke Morning Digest {$workspace->work_start} untuk melindungi pemulihan {$protectedMember?->name}.";
             } elseif (! $withinWorkspaceHours && $eval->criticalBlockerProb >= 0.65) {
-                $standby = $members
+                $standbyPool = $members
                     ->filter(fn (Member $m): bool => $m->isAvailable()
                         && $m->circuit_state === CircuitState::CLOSED
                         && ($m->is_standby || $this->telemetry->isWithinWorkHours($workspace, $m, $now)))
-                    ->sortBy('active_load_pct')
-                    ->first();
+                    ->sortBy('active_load_pct');
+
+                $standby = $standbyPool
+                    ->first(fn (Member $m): bool => ($m->active_load_pct + ($eval->cognitiveWeight * 12)) < $workspace->red_threshold);
 
                 if ($standby !== null) {
                     $action = ($preferred !== null && $standby->id === $preferred->id)
@@ -73,11 +92,15 @@ class CircuitBreakerEngine
                     $protectedMember?->increment('protected_count');
                     $reason = "Insiden kritis malam diarahkan ke {$standby->name} (Standby CLOSED).";
                 } else {
+                    $overloadedStandby = $standbyPool->first();
                     $action = DecisionAction::ESCALATE_LEAD;
                     $newStatus = TicketStatus::ESCALATED_LEAD;
                     $targetMember = null;
-                    $protectedMember = $preferred;
-                    $reason = 'Insiden kritis di luar jam kerja tanpa personel standby sehat; dieskalasi ke Team Lead.';
+                    $protectedMember = $overloadedStandby ?? $preferred;
+                    $protectedMember?->increment('protected_count');
+                    $reason = $overloadedStandby !== null
+                        ? "Standby {$overloadedStandby->name} ({$overloadedStandby->active_load_pct}%) mendekati batas merah; insiden kritis dieskalasi ke Team Lead."
+                        : 'Insiden kritis di luar jam kerja tanpa personel standby sehat; dieskalasi ke Team Lead.';
                 }
             } elseif (
                 $withinWorkspaceHours
@@ -113,7 +136,7 @@ class CircuitBreakerEngine
             ]);
 
             if ($targetMember !== null && $newStatus === TicketStatus::ASSIGNED) {
-                $this->telemetry->recomputeMember($targetMember);
+                $this->telemetry->recomputeMember($targetMember, $wallNow);
             }
 
             TicketEvent::create([
@@ -223,7 +246,8 @@ class CircuitBreakerEngine
             ];
         }
 
-        $projectedLoad = $preferred->active_load_pct + ($eval->cognitiveWeight * 12);
+        $ticketLoadPoints = $eval->cognitiveWeight * 12;
+        $projectedLoad = $preferred->active_load_pct + $ticketLoadPoints;
         $deepFocusOrCooldown = ($preferred->deep_focus_until?->isFuture() ?? false)
             || ($preferred->cooldown_until?->isFuture() ?? false);
 
@@ -241,16 +265,14 @@ class CircuitBreakerEngine
             ];
         }
 
-        $availablePeers = $members->filter(fn (Member $m): bool => $m->id !== $preferred->id && $m->isAvailable());
-        $peer = $availablePeers
-            ->where('department', $preferred->department)
-            ->where('circuit_state', CircuitState::CLOSED)
+        $peer = $members
+            ->filter(fn (Member $m): bool => $m->id !== $preferred->id
+                && $m->isAvailable()
+                && $m->department === $preferred->department
+                && $m->circuit_state === CircuitState::CLOSED
+                && ($m->active_load_pct + $ticketLoadPoints) < $workspace->red_threshold)
             ->sortBy('active_load_pct')
-            ->first()
-            ?? $availablePeers
-                ->where('circuit_state', CircuitState::CLOSED)
-                ->sortBy('active_load_pct')
-                ->first();
+            ->first();
 
         $preferred->increment('protected_count');
 
@@ -296,7 +318,7 @@ class CircuitBreakerEngine
             TicketStatus::ASSIGNED,
             $preferred,
             null,
-            "Tidak ada peer CLOSED tersedia; {$preferred->name} ({$preferred->active_load_pct}%) tetap ditugaskan di bawah ambang batas merah.",
+            "Tidak ada peer CLOSED tersedia di divisi {$preferred->department->value}; {$preferred->name} ({$preferred->active_load_pct}%) tetap ditugaskan di bawah ambang batas merah.",
         ];
     }
 
@@ -318,6 +340,7 @@ class CircuitBreakerEngine
         }
 
         return $available->where('department', $eval->recommendedDomain)->sortBy('active_load_pct')->first()
+            ?? $available->where('department', \App\Enums\Department::OPERATIONS)->sortBy('active_load_pct')->first()
             ?? $available->sortBy('active_load_pct')->first();
     }
 

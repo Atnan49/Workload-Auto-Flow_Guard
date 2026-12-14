@@ -52,12 +52,15 @@ class MemberExecutionService
         $workspace = $member->workspace;
 
         return DB::transaction(function () use ($ticket, $member, $workspace): DecisionLog {
+            $ticketLoadPoints = ((int) $ticket->cognitive_weight) * 12;
             $peer = Member::where('workspace_id', $workspace->id)
                 ->where('id', '!=', $member->id)
+                ->where('department', $member->department->value)
                 ->where('availability_status', MemberAvailability::AVAILABLE->value)
                 ->where('circuit_state', CircuitState::CLOSED->value)
                 ->orderBy('active_load_pct')
-                ->first();
+                ->get()
+                ->first(fn (Member $candidate): bool => ($candidate->active_load_pct + $ticketLoadPoints) < $workspace->red_threshold);
 
             if ($peer !== null) {
                 $ticket->update([
@@ -73,7 +76,7 @@ class MemberExecutionService
                     'assigned_member_id' => null,
                 ]);
                 $action = DecisionAction::ESCALATE_LEAD;
-                $reason = 'Semua rekan sedang padat; tiket dieskalasi ke Team Lead.';
+                $reason = "Semua rekan divisi {$member->department->value} sedang padat; tiket dieskalasi ke Team Lead.";
             }
 
             TicketEvent::create([
@@ -135,6 +138,9 @@ class MemberExecutionService
             if ($ticket->cognitive_weight >= 4 || $workedAfterHours) {
                 $updates['cooldown_until'] = now()->addMinutes($workspace->cooldown_minutes);
             }
+            if ($workedAfterHours) {
+                $updates['late_night_count_48h'] = min(5, ((int) $member->late_night_count_48h) + 1);
+            }
 
             if ($updates !== []) {
                 $member->update($updates);
@@ -149,7 +155,7 @@ class MemberExecutionService
                 'created_at' => now(),
             ]);
 
-            $this->telemetry->recomputeMember($member);
+            $this->telemetry->recomputeMember($member->fresh());
 
             return $ticket->fresh();
         });

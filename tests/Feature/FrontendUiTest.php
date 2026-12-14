@@ -322,7 +322,34 @@ class FrontendUiTest extends TestCase
             ->assertSee('-50% interupsi ditahan')
             ->assertSee('2 Jam Terselamatkan')
             ->assertSee('Beban Puncak 96%')
-            ->assertSee('Setelah Proteksi Jev 60%');
+            ->assertSee('Setelah Proteksi Jev 60%')
+            ->assertSee('100.0%');
+
+        // Overriding ticketA makes 1 of 2 AI decisions agreed (50.0%, 1/2), not 2/3.
+        $standby = Member::where('workspace_id', $company->id)->where('is_standby', true)->firstOrFail();
+        DecisionLog::create([
+            'workspace_id' => $company->id,
+            'ticket_id' => $ticketA->id,
+            'decision_source' => DecisionSource::FALLBACK,
+            'action' => DecisionAction::ALLOW,
+            'target_member_id' => $standby->id,
+            'critical_blocker_prob' => 0.9,
+            'recovery_violation_prob' => 0.1,
+            'cognitive_impact_score' => 40,
+            'sticky_revision_prob' => 0.1,
+            'confidence' => 1.0,
+            'raw_response' => ['source' => 'manual_override'],
+            'state_snapshot' => ['override' => true],
+            'reason_summary' => 'Manual Override oleh Lead.',
+            'overridden_by_user_id' => $lead->id,
+            'override_reason' => 'Override test',
+            'overridden_at' => now(),
+        ]);
+
+        $this->get('/audit')
+            ->assertStatus(200)
+            ->assertSee('50.0%')
+            ->assertSee('1/2');
     }
 
     public function test_authenticated_landing_shows_workspace_cta_and_5_minute_idle_timeout_expires_session(): void

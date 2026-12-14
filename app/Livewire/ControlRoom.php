@@ -75,10 +75,29 @@ class ControlRoom extends Component
             return;
         }
 
-        $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
-        $firstMember = Member::where('workspace_id', $workspace->id)->orderBy('active_load_pct')->first();
+        $ticket = Ticket::with('assignedMember')->where('workspace_id', $workspace->id)->findOrFail($ticketId);
+        $targetDepartment = $ticket->assignedMember?->department
+            ?? match ($ticket->ticket_type) {
+                \App\Enums\TicketType::COMPLAINT => Department::CS,
+                \App\Enums\TicketType::BUG, \App\Enums\TicketType::INCIDENT => Department::IT,
+                default => null,
+            };
+
+        $candidates = Member::where('workspace_id', $workspace->id)
+            ->where('availability_status', \App\Enums\MemberAvailability::AVAILABLE->value)
+            ->orderBy('active_load_pct')
+            ->get();
+
+        $defaultMember = ($targetDepartment !== null
+            ? $candidates->where('department', $targetDepartment)->where('circuit_state', CircuitState::CLOSED)->first()
+                ?? $candidates->where('department', $targetDepartment)->first()
+            : null)
+            ?? $candidates->where('circuit_state', CircuitState::CLOSED)->first()
+            ?? $candidates->first()
+            ?? Member::where('workspace_id', $workspace->id)->orderBy('active_load_pct')->first();
+
         $this->overrideTicketId = $ticket->id;
-        $this->overrideMemberId = $ticket->assigned_member_id ?? $firstMember?->id;
+        $this->overrideMemberId = $ticket->assigned_member_id ?? $defaultMember?->id;
         $this->overrideReason = '';
         $this->showOverrideModal = true;
     }
@@ -132,13 +151,18 @@ class ControlRoom extends Component
             return;
         }
 
-        $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
+        $ticket = Ticket::with('assignedMember')->where('workspace_id', $workspace->id)->findOrFail($ticketId);
+        $previousMember = $ticket->assignedMember;
         $now = $this->effectiveNowFor($workspace);
         $ticket->update([
             'status' => TicketStatus::QUEUED_DIGEST,
             'assigned_member_id' => null,
             'scheduled_release_at' => $now->addDay()->setTimeFromTimeString($workspace->work_start ?: '09:00'),
         ]);
+
+        if ($previousMember !== null) {
+            $this->recomputeMemberTelemetry($previousMember, $workspace);
+        }
 
         $this->flashMessage = "{$ticket->tracking_code} ditunda ke Morning Digest {$workspace->work_start}.";
     }
@@ -201,6 +225,9 @@ class ControlRoom extends Component
         $effectiveNow = $this->effectiveNowFor($workspace);
         $isWithinWorkHours = $this->isWithinWorkHoursFor($workspace, $effectiveNow);
         $canLeadAction = $this->canPerformAction($workspace, UserRole::LEAD);
+        $overrideTicket = $this->overrideTicketId
+            ? Ticket::with('assignedMember')->where('workspace_id', $workspace->id)->find($this->overrideTicketId)
+            : null;
 
         return view('livewire.control-room', [
             'workspace' => $workspace,
@@ -209,6 +236,7 @@ class ControlRoom extends Component
             'recentLogs' => $recentLogs,
             'digestTickets' => $digestTickets,
             'escalatedTickets' => $escalatedTickets,
+            'overrideTicket' => $overrideTicket,
             'healthyCount' => $healthyCount,
             'unavailableCount' => $unavailableCount,
             'totalMembers' => $totalMembers,

@@ -46,15 +46,6 @@ class DigestReleaseService
 
     public function releaseAllNow(Workspace $workspace, ?User $actor = null): int
     {
-        $now = $this->telemetry->effectiveNow($workspace);
-        $start = $workspace->work_start ?: '09:00';
-        $end = $workspace->work_end ?: '18:00';
-        $hm = $now->format('H:i');
-
-        if (! ($start <= $end ? ($hm >= $start && $hm <= $end) : ($hm >= $start || $hm <= $end))) {
-            $workspace->update(['simulated_clock' => $start]);
-        }
-
         $tickets = Ticket::where('workspace_id', $workspace->id)
             ->whereIn('status', [TicketStatus::QUEUED_DIGEST->value, TicketStatus::PARKED_CIRCUIT->value])
             ->get();
@@ -70,7 +61,7 @@ class DigestReleaseService
                 ]);
             }
 
-            $this->engine->routeTicket($ticket);
+            $this->engine->routeTicket($ticket, forceDaytime: true);
         }
 
         return $tickets->count();

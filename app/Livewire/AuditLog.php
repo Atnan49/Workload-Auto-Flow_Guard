@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Enums\CircuitState;
 use App\Enums\DecisionAction;
 use App\Enums\DecisionSource;
 use App\Enums\Department;
@@ -80,8 +81,9 @@ class AuditLog extends Component
             abort(403, 'Anda tidak memiliki izin untuk mengekspor log audit.');
         }
         $logs = $this->buildFilteredQuery($workspace->id)->get();
+        $tz = $workspace->timezone ?: 'Asia/Jakarta';
 
-        return response()->streamDownload(function () use ($logs): void {
+        return response()->streamDownload(function () use ($logs, $tz): void {
             $handle = fopen('php://output', 'w');
             fputcsv($handle, [
                 'Waktu',
@@ -100,7 +102,7 @@ class AuditLog extends Component
 
             foreach ($logs as $log) {
                 fputcsv($handle, [
-                    $this->sanitizeCsvCell($log->created_at?->toDateTimeString() ?? '-'),
+                    $this->sanitizeCsvCell($log->created_at?->copy()->setTimezone($tz)->toDateTimeString() ?? '-'),
                     $this->sanitizeCsvCell($log->ticket?->tracking_code ?? '-'),
                     $this->sanitizeCsvCell($log->decision_source?->value ?? '-'),
                     $this->sanitizeCsvCell($log->action?->value ?? '-'),
@@ -188,16 +190,25 @@ class AuditLog extends Component
         $nightPrevented = $periodLogs->where('action', DecisionAction::THROTTLE)->count();
         $rerouteCount = $periodLogs->where('action', DecisionAction::REROUTE)->count();
         $burnoutTrips = $periodLogs->where('action', DecisionAction::TRIP_CIRCUIT)->count();
-        $rawTotalLogs = $periodLogs->count();
-        $overriddenCount = $periodLogs->whereNotNull('overridden_at')->count();
-        $accuracyPct = $rawTotalLogs > 0
-            ? number_format((($rawTotalLogs - $overriddenCount) / $rawTotalLogs) * 100, 1)
+
+        $aiLogs = $periodLogs->whereNull('overridden_at');
+        $overrideLogs = $periodLogs->whereNotNull('overridden_at');
+        $overriddenTicketIds = $overrideLogs->pluck('ticket_id')->filter()->unique();
+        $aiTotalCount = $aiLogs->count();
+        $agreedCount = $aiLogs->reject(fn (DecisionLog $l): bool => $overriddenTicketIds->contains($l->ticket_id))->count();
+        $accuracyPct = $aiTotalCount > 0
+            ? number_format(($agreedCount / $aiTotalCount) * 100, 1)
             : '0.0';
 
         $avgLoad = $members->avg('active_load_pct') ?? 0;
+        $maxLoad = $members->max('active_load_pct') ?? 0;
+        $openCount = $members->where('circuit_state', CircuitState::OPEN)->count();
+        $halfOpenCount = $members->where('circuit_state', CircuitState::HALF_OPEN)->count();
         $wellbeingIndex = $members->isEmpty()
             ? 0
-            : (int) max(0, min(100, round(100 - ($avgLoad * 0.65) + min(15, ($nightPrevented + $rerouteCount) * 2))));
+            : (int) max(0, min(100, round(
+                100 - ($avgLoad * 0.45) - ($maxLoad * 0.25) - ($openCount * 10) - ($halfOpenCount * 4) + min(10, ($nightPrevented + $rerouteCount) * 2)
+            )));
         $savedHours = ($nightPrevented + $rerouteCount + $burnoutTrips) * 2;
 
         $inspectedLog = $this->inspectedLogId
@@ -218,8 +229,8 @@ class AuditLog extends Component
             'accuracyPct' => $accuracyPct,
             'wellbeingIndex' => $wellbeingIndex,
             'savedHours' => $savedHours,
-            'totalLogsCount' => $rawTotalLogs,
-            'nonOverriddenCount' => $rawTotalLogs - $overriddenCount,
+            'totalLogsCount' => $aiTotalCount,
+            'nonOverriddenCount' => $agreedCount,
             'inspectedLog' => $inspectedLog,
             'weeklyBars' => $weeklyStats['bars'],
             'hasWeeklyData' => $weeklyStats['hasData'],
@@ -250,6 +261,7 @@ class AuditLog extends Component
         $windowStart = $today->copy()->subDays(6);
 
         $recentLogs = DecisionLog::where('workspace_id', $workspaceId)
+            ->whereNull('overridden_at')
             ->where('created_at', '>=', $windowStart->copy()->utc())
             ->get();
 

@@ -116,6 +116,7 @@ class CircuitBreakerEngineTest extends TestCase
         $senior = Member::factory()->create([
             'workspace_id' => $workspace->id,
             'department' => Department::IT,
+            'skills' => ['database', 'checkout'],
             'deep_focus_until' => now()->addMinutes(40),
             'active_load_pct' => 70,
             'circuit_state' => CircuitState::HALF_OPEN,
@@ -146,6 +147,7 @@ class CircuitBreakerEngineTest extends TestCase
         $peer = Member::factory()->create([
             'workspace_id' => $workspace->id,
             'department' => Department::IT,
+            'skills' => ['frontend', 'api'],
             'active_load_pct' => 15,
             'circuit_state' => CircuitState::CLOSED,
         ]);
@@ -181,5 +183,111 @@ class CircuitBreakerEngineTest extends TestCase
         $this->assertSame(TicketStatus::ASSIGNED, $parkedTicket->fresh()->status);
         $this->assertSame($peer->id, $parkedTicket->fresh()->assigned_member_id);
         $this->assertSame($lead->id, $overrideLog->overridden_by_user_id);
+    }
+
+    public function test_prevents_cross_department_dumping_protects_standby_load_cap_and_heals_expired_circuit(): void
+    {
+        config()->set('services.jev.api_key', '');
+
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+            'red_threshold' => 85,
+            'simulated_clock' => '10:30',
+        ]);
+
+        $cs = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::CS,
+            'skills' => ['customer_service'],
+            'active_load_pct' => 0,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+        $devA = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'skills' => ['backend', 'api'],
+            'active_load_pct' => 48,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+        $devB = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'skills' => ['backend', 'api'],
+            'active_load_pct' => 0,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+
+        $engine = app(CircuitBreakerEngine::class);
+
+        // Equal skills among CLOSED IT peers -> load balances to devB (0%), not devA (48%), and tech finance-report bug infers IT
+        $bug = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::BUG,
+            'title' => 'Bug query database laporan keuangan lambat',
+            'description' => 'Query database timeout saat buka laporan.',
+        ]);
+        $log = $engine->routeTicket($bug);
+        $this->assertSame(DecisionAction::ALLOW, $log->action);
+        $this->assertSame($devB->id, $bug->fresh()->assigned_member_id);
+
+        // When all IT members are tripped/overloaded, non-critical IT bug must NOT dump onto CS
+        $devA->update(['active_load_pct' => 80, 'circuit_state' => CircuitState::HALF_OPEN]);
+        $devB->update(['active_load_pct' => 80, 'circuit_state' => CircuitState::HALF_OPEN]);
+        $overflowBug = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::BUG,
+            'title' => 'Bug filter API katalog produk',
+            'description' => 'Filter kategori belum terurut rapi.',
+        ]);
+        $overflowLog = $engine->routeTicket($overflowBug);
+        $this->assertSame(DecisionAction::TRIP_CIRCUIT, $overflowLog->action);
+        $this->assertNotSame($cs->id, $overflowBug->fresh()->assigned_member_id);
+
+        // Expired circuit_tripped_until heals automatically on next routeTicket
+        $bug->update(['status' => TicketStatus::RESOLVED]);
+        $devB->update([
+            'active_load_pct' => 0,
+            'circuit_state' => CircuitState::OPEN,
+            'circuit_tripped_until' => now()->subMinutes(5),
+            'cooldown_until' => now()->subMinutes(5),
+        ]);
+        $healedBug = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::BUG,
+            'title' => 'Bug API katalog lambat',
+            'description' => 'Response endpoint katalog lambat.',
+        ]);
+        $engine->routeTicket($healedBug);
+        $this->assertSame($devB->id, $healedBug->fresh()->assigned_member_id);
+        $this->assertSame(CircuitState::CLOSED, $devB->fresh()->circuit_state);
+
+        // After-hours critical incident stops piling onto Standby if it would exceed red_threshold, and manual digest release keeps simulated_clock intact
+        $workspace->update(['simulated_clock' => '22:30']);
+        $standby = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => Department::IT,
+            'is_standby' => true,
+            'active_load_pct' => 48,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+        $secondCritical = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::INCIDENT,
+            'title' => 'Database timeout error 504 production down',
+        ]);
+        $escLog = $engine->routeTicket($secondCritical);
+        $this->assertSame(DecisionAction::ESCALATE_LEAD, $escLog->action);
+        $this->assertSame(48, $standby->fresh()->active_load_pct);
+
+        $queued = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REVISION,
+            'title' => 'Ganti warna banner promo',
+            'status' => TicketStatus::QUEUED_DIGEST,
+        ]);
+        app(DigestReleaseService::class)->releaseAllNow($workspace->fresh());
+        $this->assertSame('22:30', $workspace->fresh()->simulated_clock);
+        $this->assertSame(TicketStatus::ASSIGNED, $queued->fresh()->status);
     }
 }

@@ -43,10 +43,22 @@ class TelemetryCalculator
         return $currentHm >= $start || $currentHm <= $end;
     }
 
+    public function hasExpiredWindows(Member $member, CarbonInterface $at): bool
+    {
+        $refTime = CarbonImmutable::instance($at);
+
+        return ($member->deep_focus_until !== null && CarbonImmutable::instance($member->deep_focus_until)->lessThanOrEqualTo($refTime))
+            || ($member->cooldown_until !== null && CarbonImmutable::instance($member->cooldown_until)->lessThanOrEqualTo($refTime))
+            || ($member->circuit_tripped_until !== null && CarbonImmutable::instance($member->circuit_tripped_until)->lessThanOrEqualTo($refTime));
+    }
+
     public function recomputeMember(Member $member, ?CarbonInterface $at = null): Member
     {
         $workspace = $member->workspace;
-        $refTime = $at !== null ? CarbonImmutable::instance($at) : CarbonImmutable::now($workspace->timezone ?: 'Asia/Jakarta');
+        $tz = $workspace->timezone ?: 'Asia/Jakarta';
+        $refTime = $at !== null
+            ? CarbonImmutable::instance($at)->setTimezone($tz)
+            : CarbonImmutable::now($tz);
 
         $activeTickets = Ticket::where('assigned_member_id', $member->id)
             ->whereIn('status', [TicketStatus::ASSIGNED->value, TicketStatus::IN_PROGRESS->value])
@@ -69,10 +81,22 @@ class TelemetryCalculator
             default => CircuitState::CLOSED,
         };
 
-        $member->update([
+        $updates = [
             'active_load_pct' => $activeLoadPct,
             'circuit_state' => $circuitState,
-        ]);
+        ];
+
+        if ($member->deep_focus_until !== null && ! $deepFocusActive) {
+            $updates['deep_focus_until'] = null;
+        }
+        if ($member->cooldown_until !== null && ! $cooldownActive) {
+            $updates['cooldown_until'] = null;
+        }
+        if ($member->circuit_tripped_until !== null && ! $trippedActive) {
+            $updates['circuit_tripped_until'] = null;
+        }
+
+        $member->update($updates);
 
         return $member->fresh();
     }

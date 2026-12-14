@@ -61,7 +61,7 @@ class DeterministicFallbackEvaluator
 
         $recoveryProb = $withinWorkHours ? 0.140 : ($isCritical ? 0.720 : 0.890);
 
-        $preferred = $this->pickPreferredMember($members, $domain, $ticket, $withinWorkHours, $isCritical);
+        $preferred = $this->pickPreferredMember($members, $domain, $ticket, $withinWorkHours, $isCritical, $text);
 
         $recommendedAction = match (true) {
             ! $withinWorkHours && $criticalProb < 0.65 => 'throttle_to_digest',
@@ -124,9 +124,13 @@ class DeterministicFallbackEvaluator
 
     private function inferDomain(string $text, Ticket $ticket): Department
     {
+        $hasCreativeCue = preg_match('/\b(desain|ui|banner|katalog|warna|gambar|promo|typo|font|logo|icon|margin)\b/u', $text) === 1;
+        $hasTechCue = preg_match('/\b(database|query|sql|api|server|backend|endpoint|error\s*500|500|504|timeout|crash|exception|bug|deploy|cache|redis|checkout|payment\s+gateway)\b/u', $text) === 1;
+
         return match (true) {
+            $hasCreativeCue && ! $hasTechCue => Department::CREATIVE,
+            $hasTechCue => Department::IT,
             preg_match('/\b(laporan|transaksi|invoice|finance|rekonsiliasi|keuangan|pajak)\b/u', $text) === 1 => Department::FINANCE,
-            preg_match('/\b(desain|ui|banner|katalog|warna|gambar|promo)\b/u', $text) === 1 => Department::CREATIVE,
             preg_match('/\b(komplain|pesanan|voucher|refund|pelanggan|cs)\b/u', $text) === 1 || $ticket->ticket_type === TicketType::COMPLAINT => Department::CS,
             preg_match('/\b(operasional|vip|logistik|pengiriman|mitra)\b/u', $text) === 1 => Department::OPERATIONS,
             default => Department::IT,
@@ -142,6 +146,7 @@ class DeterministicFallbackEvaluator
         Ticket $ticket,
         bool $withinWorkHours,
         bool $isCritical,
+        string $text,
     ): ?Member {
         if ($ticket->parentTicket?->assignedMember && $ticket->parentTicket->assignedMember->isAvailable()) {
             return $ticket->parentTicket->assignedMember;
@@ -156,17 +161,58 @@ class DeterministicFallbackEvaluator
             return $available
                 ->where('is_standby', true)
                 ->where('circuit_state', CircuitState::CLOSED)
-                ->sortBy('active_load_pct')
+                ->sortBy(fn (Member $m): array => [$m->active_load_pct, -$this->skillMatchScore($m, $text), $m->id])
                 ->first()
-                ?? $available->where('department', $domain)->sortBy('active_load_pct')->first();
+                ?? $available
+                    ->where('department', $domain)
+                    ->sortBy(fn (Member $m): array => [$m->circuit_state === CircuitState::OPEN ? 1 : 0, $m->active_load_pct, -$this->skillMatchScore($m, $text), $m->id])
+                    ->first();
+        }
+
+        $domainMembers = $available->where('department', $domain);
+        if ($domainMembers->isNotEmpty()) {
+            return $domainMembers
+                ->sortBy(fn (Member $m): array => [
+                    $m->circuit_state === CircuitState::OPEN ? 1 : 0,
+                    -$this->skillMatchScore($m, $text),
+                    $m->active_load_pct,
+                    $m->is_standby ? 1 : 0,
+                    $m->id,
+                ])
+                ->first();
+        }
+
+        $opsFallback = $available->where('department', Department::OPERATIONS);
+        if ($opsFallback->isNotEmpty()) {
+            return $opsFallback
+                ->sortBy(fn (Member $m): array => [
+                    $m->circuit_state === CircuitState::OPEN ? 1 : 0,
+                    $m->active_load_pct,
+                    $m->id,
+                ])
+                ->first();
         }
 
         return $available
-            ->where('department', $domain)
-            ->sortBy(fn (Member $m): array => [$m->circuit_state === CircuitState::OPEN ? 1 : 0, $m->id])
-            ->first()
-            ?? $available
-                ->sortBy(fn (Member $m): array => [$m->circuit_state === CircuitState::OPEN ? 1 : 0, $m->active_load_pct])
-                ->first();
+            ->sortBy(fn (Member $m): array => [
+                $m->circuit_state === CircuitState::OPEN ? 1 : 0,
+                -$this->skillMatchScore($m, $text),
+                $m->active_load_pct,
+                $m->id,
+            ])
+            ->first();
+    }
+
+    private function skillMatchScore(Member $member, string $text): int
+    {
+        $score = 0;
+        foreach ($member->skills ?? [] as $skill) {
+            $needle = mb_strtolower(trim((string) $skill));
+            if ($needle !== '' && str_contains($text, $needle)) {
+                $score++;
+            }
+        }
+
+        return $score;
     }
 }
