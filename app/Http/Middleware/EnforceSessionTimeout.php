@@ -40,7 +40,7 @@ class EnforceSessionTimeout
 
     private function isPassiveLivewirePoll(Request $request): bool
     {
-        if (! $request->is('livewire/update')) {
+        if (! $request->is('livewire/update', 'livewire-*/update')) {
             return false;
         }
 

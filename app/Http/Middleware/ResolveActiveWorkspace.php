@@ -19,7 +19,7 @@ class ResolveActiveWorkspace
     public function handle(Request $request, Closure $next): Response
     {
         if (! Auth::check()) {
-            return redirect()->route('login');
+            return redirect()->guest(route('login'));
         }
 
         $this->context->current();

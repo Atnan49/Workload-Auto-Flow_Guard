@@ -123,11 +123,17 @@ class FrontendUiTest extends TestCase
         $this->get('/audit')->assertStatus(200)->assertSee('Audit Aliran Kerja & Digital Wellbeing');
         $this->get('/settings')->assertStatus(200)->assertSee('Ambang Batas & Kebijakan Auto-Flow');
 
+        $csUser = User::where('email', 'cs@wafguard.my.id')->firstOrFail();
+
         $this->actingAs($memberUser)->withSession(['active_workspace_id' => $company->id]);
         $this->get('/onboarding')->assertStatus(403);
         $this->get('/cs-desk')->assertStatus(403);
         $this->get('/settings')->assertStatus(403);
+        $this->get('/control-room')->assertStatus(403);
+        $this->get('/audit')->assertStatus(403);
+        Livewire::test(ControlRoom::class)->assertForbidden();
 
+        $this->actingAs($csUser)->withSession(['active_workspace_id' => $company->id]);
         Livewire::test(ControlRoom::class)
             ->call('releaseDigestNow')
             ->assertForbidden();

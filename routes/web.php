@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuthController;
 use App\Livewire\AuditLog;
 use App\Livewire\AuthLogin;
 use App\Livewire\AuthRegister;
@@ -10,8 +11,6 @@ use App\Livewire\FocusWorkspace;
 use App\Livewire\LandingPage;
 use App\Livewire\TeamOnboarding;
 use App\Livewire\TeamSettings;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -33,19 +32,13 @@ Route::livewire('/lapor/{slug?}', CustomerPortal::class)->name('portal');
 
 Route::middleware($resolveMw)->group(function () use ($leadRoleMw, $csRoleMw): void {
     Route::livewire('/onboarding', TeamOnboarding::class)->middleware($leadRoleMw)->name('onboarding');
-    Route::livewire('/control-room', ControlRoom::class)->name('control-room');
+    Route::livewire('/control-room', ControlRoom::class)->middleware($csRoleMw)->name('control-room');
     Route::livewire('/workspace', FocusWorkspace::class)->name('workspace');
-    Route::livewire('/audit', AuditLog::class)->name('audit');
+    Route::livewire('/audit', AuditLog::class)->middleware($leadRoleMw)->name('audit');
     Route::livewire('/cs-desk', CsDesk::class)->middleware($csRoleMw)->name('cs-desk');
     Route::livewire('/settings', TeamSettings::class)->middleware($leadRoleMw)->name('settings');
 });
 
-Route::post('/logout', function (Request $request) {
-    Auth::logout();
-    $request->session()->invalidate();
-    $request->session()->regenerateToken();
-
-    return redirect()->route('home');
-})->name('logout.post');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout.post');
 
 require __DIR__.'/actions.php';

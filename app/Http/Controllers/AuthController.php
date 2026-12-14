@@ -10,6 +10,7 @@ use App\Enums\UserRole;
 use App\Models\Member;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\WorkspaceContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -78,6 +79,7 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
         $request->session()->put('active_workspace_id', $workspace->id);
+        $request->session()->put('auth_last_activity_at', now()->timestamp);
 
         return redirect()->route('onboarding');
     }
@@ -104,14 +106,12 @@ class AuthController extends Controller
         if ($workspace !== null) {
             $request->session()->put('active_workspace_id', $workspace->id);
         }
+        $request->session()->put('auth_last_activity_at', now()->timestamp);
 
-        $targetRoute = match ($user->role) {
-            UserRole::CS => 'cs-desk',
-            UserRole::MEMBER => 'workspace',
-            default => 'control-room',
-        };
+        $intended = $request->session()->pull('url.intended');
+        $targetUrl = WorkspaceContext::resolvePostLoginUrl($user, is_string($intended) ? $intended : null);
 
-        return redirect()->route($targetRoute);
+        return redirect()->to($targetUrl);
     }
 
     public function logout(Request $request): RedirectResponse
