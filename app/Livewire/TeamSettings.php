@@ -14,6 +14,7 @@ namespace App\Livewire;
 
 use App\Enums\CircuitState;
 use App\Enums\Department;
+use App\Enums\MemberAvailability;
 use App\Enums\UserRole;
 use App\Livewire\Concerns\ResolvesWorkspace;
 use App\Models\Member;
@@ -68,6 +69,8 @@ class TeamSettings extends Component
 
     public string $userRole = 'member';
 
+    public ?string $revealedSecret = null;
+
     public ?string $flashMessage = null;
 
     public function mount(): void
@@ -92,12 +95,14 @@ class TeamSettings extends Component
         }
 
         $validated = $this->validate([
-            'workStart' => ['required', 'regex:/^\d{2}:\d{2}$/'],
-            'workEnd' => ['required', 'regex:/^\d{2}:\d{2}$/'],
+            'workStart' => ['required', 'date_format:H:i'],
+            'workEnd' => ['required', 'date_format:H:i'],
             'amberThreshold' => ['required', 'integer', 'min:30', 'max:90'],
             'redThreshold' => ['required', 'integer', 'min:50', 'max:100', 'gt:amberThreshold'],
             'cooldownMinutes' => ['required', 'integer', 'min:5', 'max:180'],
         ], [
+            'workStart.date_format' => 'Jam mulai kerja harus berformat HH:MM (00:00 - 23:59).',
+            'workEnd.date_format' => 'Jam selesai kerja harus berformat HH:MM (00:00 - 23:59).',
             'redThreshold.gt' => 'Ambang Red harus lebih besar dari ambang Amber.',
         ]);
 
@@ -258,6 +263,38 @@ class TeamSettings extends Component
         $this->flashMessage = "Anggota {$name} dihapus dari workspace.";
     }
 
+    public function resetMemberAvailability(int $memberId): void
+    {
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
+        }
+
+        $member = Member::where('workspace_id', $workspace->id)->findOrFail($memberId);
+        $member->update([
+            'availability_status' => MemberAvailability::AVAILABLE,
+            'availability_note' => null,
+            'availability_updated_at' => now(),
+        ]);
+
+        $this->flashMessage = "Status {$member->name} dikembalikan ke Siap Bekerja.";
+    }
+
+    public function revealWebhookSecret(): void
+    {
+        $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
+        if (! $workspace) {
+            return;
+        }
+
+        $this->revealedSecret = (string) $workspace->webhook_secret;
+    }
+
+    public function hideWebhookSecret(): void
+    {
+        $this->revealedSecret = null;
+    }
+
     public function rotateWebhookSecret(): void
     {
         $workspace = $this->requireAuthorizedWorkspace(UserRole::LEAD);
@@ -265,8 +302,10 @@ class TeamSettings extends Component
             return;
         }
 
-        $workspace->update(['webhook_secret' => Str::random(64)]);
-        $this->flashMessage = 'Secret webhook baru telah dibuat.';
+        $newSecret = Str::random(64);
+        $workspace->update(['webhook_secret' => $newSecret]);
+        $this->revealedSecret = $newSecret;
+        $this->flashMessage = 'Secret webhook baru telah dibuat. Segera salin dan perbarui integrasi Anda.';
     }
 
     protected function resetMemberForm(): void
@@ -299,6 +338,7 @@ class TeamSettings extends Component
             default => 'Deterministic Fallback Aktif',
         };
 
+        $portalUrl = route('portal', ['slug' => $workspace->slug]);
         $webhookUrl = url("/api/webhooks/{$workspace->slug}/intake");
         $maskedSecret = substr((string) $workspace->webhook_secret, 0, 8).'••••••'.substr((string) $workspace->webhook_secret, -4);
 
@@ -308,6 +348,7 @@ class TeamSettings extends Component
             'departments' => Department::cases(),
             'jevKeyConfigured' => $jevKeyConfigured,
             'jevBadgeLabel' => $jevBadgeLabel,
+            'portalUrl' => $portalUrl,
             'webhookUrl' => $webhookUrl,
             'maskedSecret' => $maskedSecret,
         ]);

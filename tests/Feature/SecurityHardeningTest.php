@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Enums\DecisionAction;
 use App\Enums\DecisionSource;
+use App\Enums\MemberAvailability;
 use App\Livewire\AuditLog;
 use App\Livewire\AuthLogin;
 use App\Livewire\CustomerPortal;
@@ -133,5 +134,38 @@ class SecurityHardeningTest extends TestCase
 
         $code = Ticket::generateTrackingCode();
         $this->assertMatchesRegularExpression('/^WAF-[A-Z0-9]{6}$/', $code);
+    }
+
+    public function test_team_settings_masks_webhook_secret_validates_time_and_resets_member_availability(): void
+    {
+        $this->seed(WafGuardTestAccountsSeeder::class);
+        $lead = User::where('email', 'lead@wafguard.my.id')->firstOrFail();
+        $backendUser = User::where('email', 'backend@wafguard.my.id')->firstOrFail();
+        $company = Workspace::where('slug', 'wafguard-ops')->firstOrFail();
+
+        $backendUser->member->update([
+            'availability_status' => MemberAvailability::SICK,
+            'availability_note' => 'Demam tinggi',
+        ]);
+
+        $this->actingAs($lead)->withSession(['active_workspace_id' => $company->id]);
+
+        Livewire::test(TeamSettings::class)
+            ->assertSee('/lapor/wafguard-ops')
+            ->assertSee('Sedang Sakit')
+            ->assertSee('Demam tinggi')
+            ->assertDontSee($company->webhook_secret)
+            ->call('revealWebhookSecret')
+            ->assertSee($company->webhook_secret)
+            ->call('hideWebhookSecret')
+            ->assertDontSee($company->webhook_secret)
+            ->set('workStart', '99:99')
+            ->call('savePolicy')
+            ->assertHasErrors(['workStart'])
+            ->call('resetMemberAvailability', $backendUser->member->id)
+            ->assertSee('dikembalikan ke Siap Bekerja');
+
+        $this->assertSame(MemberAvailability::AVAILABLE, $backendUser->member->fresh()->availability_status);
+        $this->assertNull($backendUser->member->fresh()->availability_note);
     }
 }
