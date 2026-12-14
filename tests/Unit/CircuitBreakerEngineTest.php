@@ -290,4 +290,67 @@ class CircuitBreakerEngineTest extends TestCase
         $this->assertSame('22:30', $workspace->fresh()->simulated_clock);
         $this->assertSame(TicketStatus::ASSIGNED, $queued->fresh()->status);
     }
+
+    public function test_routes_and_isolates_custom_non_it_categories_in_fallback_mode(): void
+    {
+        config()->set('services.jev.api_key', '');
+
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+            'red_threshold' => 85,
+            'simulated_clock' => '10:30',
+        ]);
+
+        $apoteker = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => 'Farmasi',
+            'role_title' => 'Apoteker Senior',
+            'skills' => ['obat', 'resep', 'racik'],
+            'active_load_pct' => 0,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+        $kurir = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => 'Gudang',
+            'role_title' => 'Koordinator Pengiriman',
+            'skills' => ['packing', 'kurir', 'armada'],
+            'active_load_pct' => 0,
+            'circuit_state' => CircuitState::CLOSED,
+        ]);
+
+        $engine = app(CircuitBreakerEngine::class);
+
+        $rxTicket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REQUEST,
+            'title' => 'Verifikasi resep obat pasien rawat jalan',
+            'description' => 'Mohon cek ketersediaan racik obat di unit Farmasi.',
+        ]);
+        $rxLog = $engine->routeTicket($rxTicket);
+        $this->assertSame(DecisionAction::ALLOW, $rxLog->action);
+        $this->assertSame($apoteker->id, $rxTicket->fresh()->assigned_member_id);
+
+        $shipTicket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::INCIDENT,
+            'title' => 'Armada kurir pengiriman terhenti darurat',
+            'description' => 'Packing barang di Gudang belum terangkut.',
+        ]);
+        $shipLog = $engine->routeTicket($shipTicket);
+        $this->assertSame(DecisionAction::ALLOW, $shipLog->action);
+        $this->assertSame($kurir->id, $shipTicket->fresh()->assigned_member_id);
+
+        // When Farmasi is overloaded, another non-critical Farmasi request must NOT dump onto Gudang
+        $apoteker->update(['active_load_pct' => 80, 'circuit_state' => CircuitState::HALF_OPEN]);
+        $overflowRx = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REQUEST,
+            'title' => 'Permintaan stok obat racik rutin',
+            'description' => 'Cek daftar resep di Farmasi.',
+        ]);
+        $overflowLog = $engine->routeTicket($overflowRx);
+        $this->assertSame(DecisionAction::TRIP_CIRCUIT, $overflowLog->action);
+        $this->assertNotSame($kurir->id, $overflowRx->fresh()->assigned_member_id);
+    }
 }

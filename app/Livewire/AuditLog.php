@@ -240,7 +240,7 @@ class AuditLog extends Component
             'maxProtectedPeak' => $weeklyStats['maxProtectedPeak'],
             'actions' => DecisionAction::cases(),
             'sources' => DecisionSource::cases(),
-            'departments' => Department::cases(),
+            'departments' => $members->pluck('department')->filter()->unique(fn (string $d): string => mb_strtolower($d))->values()->all() ?: Department::presets(),
         ]);
     }
 

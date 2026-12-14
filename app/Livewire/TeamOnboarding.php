@@ -65,13 +65,17 @@ class TeamOnboarding extends Component
             'memberName' => ['required', 'string', 'max:100'],
             'memberEmail' => ['required', 'email', 'max:150', 'unique:users,email'],
             'memberPassword' => ['required', 'string', 'min:8'],
-            'department' => ['required', Rule::in(array_column(Department::cases(), 'value'))],
+            'department' => ['required', 'string', 'min:2', 'max:24'],
             'roleTitle' => ['required', 'string', 'max:80'],
             'skillsInput' => ['required', 'string', 'max:250'],
             'accountRole' => ['required', Rule::in(['lead', 'cs', 'member'])],
         ], [
             'memberEmail.unique' => 'Email anggota ini sudah digunakan.',
+            'department.required' => 'Kategori / divisi anggota wajib diisi.',
+            'department.max' => 'Nama kategori maksimal 24 karakter.',
         ]);
+
+        $normalizedDepartment = Department::normalize($validated['department'], $workspace->departmentNames());
 
         $skills = collect(explode(',', $validated['skillsInput']))
             ->map(fn (string $tag) => mb_strtolower(trim($tag)))
@@ -79,7 +83,7 @@ class TeamOnboarding extends Component
             ->values()
             ->all();
 
-        DB::transaction(function () use ($workspace, $validated, $skills): void {
+        DB::transaction(function () use ($workspace, $validated, $normalizedDepartment, $skills): void {
             $user = User::create([
                 'name' => $validated['memberName'],
                 'email' => $validated['memberEmail'],
@@ -92,7 +96,7 @@ class TeamOnboarding extends Component
                 'user_id' => $user->id,
                 'name' => $validated['memberName'],
                 'role_title' => $validated['roleTitle'],
-                'department' => Department::from($validated['department']),
+                'department' => $normalizedDepartment,
                 'skills' => $skills,
                 'is_standby' => $this->isStandby,
                 'active_load_pct' => 0,
@@ -100,7 +104,7 @@ class TeamOnboarding extends Component
             ]);
         });
 
-        $this->flashMessage = "Anggota {$validated['memberName']} dan akun login ({$validated['memberEmail']}) berhasil ditambahkan.";
+        $this->flashMessage = "Anggota {$validated['memberName']} ({$normalizedDepartment}) dan akun login ({$validated['memberEmail']}) berhasil ditambahkan.";
         $this->reset(['memberName', 'memberEmail', 'memberPassword', 'roleTitle', 'skillsInput', 'isStandby']);
     }
 
@@ -134,7 +138,7 @@ class TeamOnboarding extends Component
         return view('livewire.team-onboarding', [
             'workspace' => $workspace,
             'members' => $members,
-            'departments' => Department::cases(),
+            'departments' => $workspace->departmentSuggestions(),
             'portalUrl' => route('portal', ['slug' => $workspace->slug]),
         ]);
     }

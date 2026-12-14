@@ -97,7 +97,7 @@ class JevDecisionService
             $focus = $member->deep_focus_until?->isFuture() ? 'deep_focus=active' : 'deep_focus=no';
             $availability = ($member->availability_status ?? MemberAvailability::AVAILABLE)->value;
 
-            return "- member_{$member->id} ({$member->name}): dept={$member->department->value}, availability={$availability}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
+            return "- member_{$member->id} ({$member->name}): dept={$member->department}, availability={$availability}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
         })->implode("\n");
 
         $workStatus = $withinWorkHours ? 'inside work hours' : 'after-hours / recovery period';
@@ -138,15 +138,17 @@ class JevDecisionService
                 continue;
             }
             $skills = implode(', ', $member->skills ?? []);
-            $memberCriteria['member_'.$member->id] = "{$member->name} ({$member->department->value}, load {$member->active_load_pct}%, state {$member->circuit_state->value}, skills: {$skills})";
+            $memberCriteria['member_'.$member->id] = "{$member->name} ({$member->department}, load {$member->active_load_pct}%, state {$member->circuit_state->value}, skills: {$skills})";
         }
+
+        $domainCriteria = $this->buildDomainCriteria($members);
 
         return [
             'is_critical_blocker' => [
                 'type' => 'noul',
-                'instructions' => 'Is this request a real production outage, payment failure, or VIP blocker requiring urgent action?',
+                'instructions' => 'Is this request a real urgent outage, operational stoppage, payment failure, safety/clinical emergency, or VIP blocker requiring immediate action?',
                 'criteria' => [
-                    'true' => 'Mentions production outage, payment/checkout failure, 500/504 error, or urgent VIP blocker',
+                    'true' => 'Mentions production outage, payment/checkout failure, 500/504 error, halted operations/supply, urgent emergency, or VIP blocker',
                     'false' => 'Cosmetic change, non-critical UI/copy revision, routine inquiry, or scheduled report',
                 ],
             ],
@@ -168,25 +170,19 @@ class JevDecisionService
             ],
             'cognitive_load_impact' => [
                 'type' => 'score',
-                'instructions' => 'Rate cognitive complexity impact from trivial cosmetic change (lowest) to major production outage (highest).',
+                'instructions' => 'Rate cognitive complexity impact from trivial cosmetic change (lowest) to major urgent incident (highest).',
                 'criteria' => [
                     'Trivial cosmetic edit',
                     'Minor isolated change',
                     'Standard operational task',
                     'Complex debugging or cross-team coordination',
-                    'High-stress critical outage or major overhaul',
+                    'High-stress critical outage or major emergency',
                 ],
             ],
             'recommended_domain' => [
                 'type' => 'choice',
-                'instructions' => 'Which company division should handle this request?',
-                'criteria' => [
-                    'IT' => 'Engineering, backend, database, server, payment technical issue',
-                    'CS' => 'Customer service inquiry, order complaint, voucher',
-                    'Operations' => 'Operations coordination, logistics, VIP handling',
-                    'Finance' => 'Financial report, invoice, transaction reconciliation',
-                    'Creative' => 'UI design, banner, visual assets, catalog',
-                ],
+                'instructions' => 'Which workspace division or team category should handle this request?',
+                'criteria' => $domainCriteria,
             ],
             'recommended_action' => [
                 'type' => 'choice',
@@ -204,6 +200,51 @@ class JevDecisionService
                 'criteria' => $memberCriteria,
             ],
         ];
+    }
+
+    /**
+     * @param  Collection<int, Member>  $members
+     * @return array<string, string>
+     */
+    private function buildDomainCriteria(Collection $members): array
+    {
+        $presetDescriptions = [
+            'IT' => 'Engineering, backend, database, server, payment technical issue',
+            'CS' => 'Customer service inquiry, order complaint, voucher, refund',
+            'Operations' => 'Operations coordination, logistics, VIP handling, general triage',
+            'Finance' => 'Financial report, invoice, transaction reconciliation, tax',
+            'Creative' => 'UI design, banner, visual assets, catalog, promo media',
+        ];
+
+        $grouped = $members->groupBy('department');
+        if ($grouped->isEmpty()) {
+            return $presetDescriptions;
+        }
+
+        $criteria = [];
+        foreach ($grouped as $dept => $deptMembers) {
+            $deptName = trim((string) $dept);
+            if ($deptName === '') {
+                continue;
+            }
+
+            $roles = $deptMembers->pluck('role_title')->filter()->unique()->take(4)->implode(', ');
+            $skills = $deptMembers->flatMap(fn (Member $m): array => $m->skills ?? [])->filter()->unique()->take(8)->implode(', ');
+            $parts = [];
+            if (isset($presetDescriptions[$deptName])) {
+                $parts[] = $presetDescriptions[$deptName];
+            }
+            if ($roles !== '') {
+                $parts[] = "Roles: {$roles}";
+            }
+            if ($skills !== '') {
+                $parts[] = "Skills: {$skills}";
+            }
+
+            $criteria[$deptName] = $parts !== [] ? implode(' | ', $parts) : "Team category {$deptName}";
+        }
+
+        return $criteria !== [] ? $criteria : $presetDescriptions;
     }
 
     /**
@@ -225,8 +266,10 @@ class JevDecisionService
         $score = (float) ($answers['cognitive_load_impact']['score'] ?? 1.0);
         $cognitiveWeight = max(1, min(5, (int) round($score) + 1));
 
-        $domainChoice = (string) ($answers['recommended_domain']['choice'] ?? 'IT');
-        $domain = Department::tryFrom($domainChoice) ?? Department::IT;
+        $existingDepts = $members->pluck('department')->filter()->unique()->values()->all();
+        $defaultDept = $existingDepts[0] ?? Department::OPERATIONS->value;
+        $domainChoice = trim((string) ($answers['recommended_domain']['choice'] ?? $defaultDept));
+        $domain = Department::normalize($domainChoice !== '' ? $domainChoice : $defaultDept, $existingDepts);
         $domainProb = (float) ($answers['recommended_domain']['probabilities'][$domainChoice] ?? 0.5);
 
         $actionChoice = (string) ($answers['recommended_action']['choice'] ?? 'allow');

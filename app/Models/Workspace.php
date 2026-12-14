@@ -58,4 +58,34 @@ class Workspace extends Model
     {
         return $this->hasMany(DecisionLog::class);
     }
+
+    /**
+     * Unique categories/departments currently used by members of this workspace.
+     *
+     * @return list<string>
+     */
+    public function departmentNames(): array
+    {
+        return $this->members()
+            ->orderBy('id')
+            ->pluck('department')
+            ->filter(fn (?string $dept): bool => trim((string) $dept) !== '')
+            ->unique(fn (string $dept): string => mb_strtolower($dept))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Suggested categories combining workspace custom categories and default presets.
+     *
+     * @return list<string>
+     */
+    public function departmentSuggestions(): array
+    {
+        return collect($this->departmentNames())
+            ->merge(\App\Enums\Department::presets())
+            ->unique(fn (string $dept): string => mb_strtolower($dept))
+            ->values()
+            ->all();
+    }
 }

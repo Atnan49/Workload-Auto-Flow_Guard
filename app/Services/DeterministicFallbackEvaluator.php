@@ -31,7 +31,7 @@ class DeterministicFallbackEvaluator
         $text = mb_strtolower(trim($ticket->title.' '.$ticket->description));
 
         $hasCosmeticCue = preg_match('/\b(warna|banner|ganti teks|typo|margin|font|icon|spasi)\b/u', $text) === 1;
-        $hasBlockerCue = preg_match('/\b(error 500|500|504|timeout|payment|pembayaran|checkout|down|outage|gagal total|kritis|database)\b/u', $text) === 1;
+        $hasBlockerCue = preg_match('/\b(error 500|500|504|timeout|payment|pembayaran|checkout|down|outage|gagal total|kritis|database|darurat|emergency|gawat|terhenti|stok habis|kasir mati|batal kontrak)\b/u', $text) === 1;
 
         $isCritical = ! $hasCosmeticCue && (
             $ticket->ticket_type === TicketType::INCIDENT
@@ -46,7 +46,7 @@ class DeterministicFallbackEvaluator
             default => 0.240,
         };
 
-        $domain = $this->inferDomain($text, $ticket);
+        $domain = $this->inferDomain($text, $ticket, $members);
         $stickyProb = $ticket->parent_ticket_id !== null
             ? 0.880
             : ($ticket->ticket_type === TicketType::REVISION ? 0.680 : 0.140);
@@ -86,7 +86,7 @@ class DeterministicFallbackEvaluator
                 'provider' => 'deterministic_fallback',
                 'within_work_hours' => $withinWorkHours,
                 'action' => $recommendedAction,
-                'domain' => $domain->value,
+                'domain' => $domain,
             ],
             stateSnapshot: $this->buildSnapshot($workspace, $ticket, $members, $at, $withinWorkHours),
         );
@@ -113,7 +113,7 @@ class DeterministicFallbackEvaluator
             'members' => $members->map(fn (Member $member): array => [
                 'id' => $member->id,
                 'name' => $member->name,
-                'department' => $member->department->value,
+                'department' => $member->department,
                 'active_load_pct' => $member->active_load_pct,
                 'circuit_state' => $member->circuit_state->value,
                 'availability_status' => ($member->availability_status ?? MemberAvailability::AVAILABLE)->value,
@@ -122,18 +122,95 @@ class DeterministicFallbackEvaluator
         ];
     }
 
-    private function inferDomain(string $text, Ticket $ticket): Department
+    /**
+     * @param  Collection<int, Member>  $members
+     */
+    private function inferDomain(string $text, Ticket $ticket, Collection $members): string
+    {
+        $grouped = $members->groupBy('department');
+        $presetDomain = $this->inferPresetDomain($text, $ticket);
+
+        if ($grouped->isEmpty()) {
+            return $presetDomain;
+        }
+
+        $bestDept = null;
+        $bestScore = 0;
+
+        foreach ($grouped as $dept => $deptMembers) {
+            $deptName = trim((string) $dept);
+            if ($deptName === '') {
+                continue;
+            }
+
+            $score = 0;
+            $deptLower = mb_strtolower($deptName);
+            if (mb_strlen($deptLower) >= 2 && preg_match('/\b'.preg_quote($deptLower, '/').'\b/u', $text) === 1) {
+                $score += 5;
+            }
+
+            $matchedSkills = [];
+            $matchedRoleWords = [];
+
+            foreach ($deptMembers as $member) {
+                foreach ($member->skills ?? [] as $skill) {
+                    $needle = mb_strtolower(trim((string) $skill));
+                    if ($needle !== '' && ! isset($matchedSkills[$needle]) && str_contains($text, $needle)) {
+                        $matchedSkills[$needle] = true;
+                        $score += 3;
+                    }
+                }
+
+                foreach (preg_split('/[\s\/,\-]+/u', mb_strtolower((string) $member->role_title)) ?: [] as $word) {
+                    if (mb_strlen($word) >= 4 && ! isset($matchedRoleWords[$word]) && str_contains($text, $word)) {
+                        $matchedRoleWords[$word] = true;
+                        $score += 2;
+                    }
+                }
+            }
+
+            if ($presetDomain !== '' && strcasecmp($deptName, $presetDomain) === 0) {
+                $score += 4;
+            }
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestDept = $deptName;
+            }
+        }
+
+        if ($bestDept !== null && $bestScore > 0) {
+            return $bestDept;
+        }
+
+        // If no workspace category matched by keywords/skills, prefer preset if present, else Operations, else first member category.
+        foreach ($grouped->keys() as $dept) {
+            if (strcasecmp((string) $dept, $presetDomain) === 0) {
+                return (string) $dept;
+            }
+        }
+
+        foreach ($grouped->keys() as $dept) {
+            if (strcasecmp((string) $dept, Department::OPERATIONS->value) === 0) {
+                return (string) $dept;
+            }
+        }
+
+        return (string) $grouped->keys()->first();
+    }
+
+    private function inferPresetDomain(string $text, Ticket $ticket): string
     {
         $hasCreativeCue = preg_match('/\b(desain|ui|banner|katalog|warna|gambar|promo|typo|font|logo|icon|margin)\b/u', $text) === 1;
         $hasTechCue = preg_match('/\b(database|query|sql|api|server|backend|endpoint|error\s*500|500|504|timeout|crash|exception|bug|deploy|cache|redis|checkout|payment\s+gateway)\b/u', $text) === 1;
 
         return match (true) {
-            $hasCreativeCue && ! $hasTechCue => Department::CREATIVE,
-            $hasTechCue => Department::IT,
-            preg_match('/\b(laporan|transaksi|invoice|finance|rekonsiliasi|keuangan|pajak)\b/u', $text) === 1 => Department::FINANCE,
-            preg_match('/\b(komplain|pesanan|voucher|refund|pelanggan|cs)\b/u', $text) === 1 || $ticket->ticket_type === TicketType::COMPLAINT => Department::CS,
-            preg_match('/\b(operasional|vip|logistik|pengiriman|mitra)\b/u', $text) === 1 => Department::OPERATIONS,
-            default => Department::IT,
+            $hasCreativeCue && ! $hasTechCue => Department::CREATIVE->value,
+            $hasTechCue => Department::IT->value,
+            preg_match('/\b(laporan|transaksi|invoice|finance|rekonsiliasi|keuangan|pajak)\b/u', $text) === 1 => Department::FINANCE->value,
+            preg_match('/\b(komplain|pesanan|voucher|refund|pelanggan|cs)\b/u', $text) === 1 || $ticket->ticket_type === TicketType::COMPLAINT => Department::CS->value,
+            preg_match('/\b(operasional|vip|logistik|pengiriman|mitra)\b/u', $text) === 1 => Department::OPERATIONS->value,
+            default => Department::OPERATIONS->value,
         };
     }
 
@@ -142,7 +219,7 @@ class DeterministicFallbackEvaluator
      */
     private function pickPreferredMember(
         Collection $members,
-        Department $domain,
+        string $domain,
         Ticket $ticket,
         bool $withinWorkHours,
         bool $isCritical,
@@ -157,6 +234,8 @@ class DeterministicFallbackEvaluator
             return null;
         }
 
+        $matchesDomain = fn (Member $m): bool => strcasecmp($m->department, $domain) === 0;
+
         if (! $withinWorkHours && $isCritical) {
             return $available
                 ->where('is_standby', true)
@@ -164,12 +243,12 @@ class DeterministicFallbackEvaluator
                 ->sortBy(fn (Member $m): array => [$m->active_load_pct, -$this->skillMatchScore($m, $text), $m->id])
                 ->first()
                 ?? $available
-                    ->where('department', $domain)
+                    ->filter($matchesDomain)
                     ->sortBy(fn (Member $m): array => [$m->circuit_state === CircuitState::OPEN ? 1 : 0, $m->active_load_pct, -$this->skillMatchScore($m, $text), $m->id])
                     ->first();
         }
 
-        $domainMembers = $available->where('department', $domain);
+        $domainMembers = $available->filter($matchesDomain);
         if ($domainMembers->isNotEmpty()) {
             return $domainMembers
                 ->sortBy(fn (Member $m): array => [
@@ -182,7 +261,7 @@ class DeterministicFallbackEvaluator
                 ->first();
         }
 
-        $opsFallback = $available->where('department', Department::OPERATIONS);
+        $opsFallback = $available->filter(fn (Member $m): bool => strcasecmp($m->department, Department::OPERATIONS->value) === 0);
         if ($opsFallback->isNotEmpty()) {
             return $opsFallback
                 ->sortBy(fn (Member $m): array => [

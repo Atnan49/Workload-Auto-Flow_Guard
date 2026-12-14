@@ -75,11 +75,13 @@ class ControlRoom extends Component
             return;
         }
 
-        $ticket = Ticket::with('assignedMember')->where('workspace_id', $workspace->id)->findOrFail($ticketId);
+        $ticket = Ticket::with(['assignedMember', 'decisionLogs' => fn ($q) => $q->latest()])->where('workspace_id', $workspace->id)->findOrFail($ticketId);
+        $latestDomain = $ticket->decisionLogs->first()?->raw_response['domain'] ?? null;
         $targetDepartment = $ticket->assignedMember?->department
+            ?? (is_string($latestDomain) && trim($latestDomain) !== '' ? trim($latestDomain) : null)
             ?? match ($ticket->ticket_type) {
-                \App\Enums\TicketType::COMPLAINT => Department::CS,
-                \App\Enums\TicketType::BUG, \App\Enums\TicketType::INCIDENT => Department::IT,
+                \App\Enums\TicketType::COMPLAINT => Department::CS->value,
+                \App\Enums\TicketType::BUG, \App\Enums\TicketType::INCIDENT => Department::IT->value,
                 default => null,
             };
 
@@ -88,9 +90,13 @@ class ControlRoom extends Component
             ->orderBy('active_load_pct')
             ->get();
 
-        $defaultMember = ($targetDepartment !== null
-            ? $candidates->where('department', $targetDepartment)->where('circuit_state', CircuitState::CLOSED)->first()
-                ?? $candidates->where('department', $targetDepartment)->first()
+        $matchingDept = $targetDepartment !== null
+            ? $candidates->filter(fn (Member $m): bool => strcasecmp($m->department, $targetDepartment) === 0)
+            : collect();
+
+        $defaultMember = ($matchingDept->isNotEmpty()
+            ? $matchingDept->where('circuit_state', CircuitState::CLOSED)->first()
+                ?? $matchingDept->first()
             : null)
             ?? $candidates->where('circuit_state', CircuitState::CLOSED)->first()
             ?? $candidates->first()
@@ -135,7 +141,7 @@ class ControlRoom extends Component
 
         $ticket = Ticket::where('workspace_id', $workspace->id)->findOrFail($ticketId);
         $leadMember = Auth::user()?->member
-            ?? Member::where('workspace_id', $workspace->id)->where('department', Department::OPERATIONS)->first()
+            ?? Member::where('workspace_id', $workspace->id)->where('department', Department::OPERATIONS->value)->first()
             ?? Member::where('workspace_id', $workspace->id)->first();
 
         if ($leadMember) {
@@ -177,11 +183,21 @@ class ControlRoom extends Component
             ->orderBy('id')
             ->get();
 
-        $filteredMembers = match ($this->divisionFilter) {
-            'tech' => $allMembers->filter(fn (Member $m) => in_array($m->department, [Department::IT, Department::CREATIVE], true)),
-            'ops' => $allMembers->filter(fn (Member $m) => in_array($m->department, [Department::CS, Department::OPERATIONS, Department::FINANCE], true)),
-            default => $allMembers,
-        };
+        $workspaceDepartments = $allMembers
+            ->groupBy('department')
+            ->map(fn ($group, string $name): array => [
+                'name' => $name,
+                'count' => $group->count(),
+            ])
+            ->values();
+
+        if ($this->divisionFilter !== 'all' && ! $workspaceDepartments->contains(fn (array $d): bool => strcasecmp($d['name'], $this->divisionFilter) === 0)) {
+            $this->divisionFilter = 'all';
+        }
+
+        $filteredMembers = $this->divisionFilter === 'all'
+            ? $allMembers
+            : $allMembers->filter(fn (Member $m): bool => strcasecmp($m->department, $this->divisionFilter) === 0);
 
         $recentLogs = DecisionLog::with(['ticket', 'targetMember', 'protectedMember'])
             ->where('workspace_id', $workspace->id)
@@ -233,6 +249,7 @@ class ControlRoom extends Component
             'workspace' => $workspace,
             'allMembers' => $allMembers,
             'members' => $filteredMembers,
+            'workspaceDepartments' => $workspaceDepartments,
             'recentLogs' => $recentLogs,
             'digestTickets' => $digestTickets,
             'escalatedTickets' => $escalatedTickets,

@@ -7,6 +7,7 @@ use App\Enums\Department;
 use App\Enums\MemberAvailability;
 use Database\Factories\MemberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,7 +42,6 @@ class Member extends Model
     protected function casts(): array
     {
         return [
-            'department' => Department::class,
             'circuit_state' => CircuitState::class,
             'availability_status' => MemberAvailability::class,
             'skills' => 'array',
@@ -54,6 +54,19 @@ class Member extends Model
             'late_night_count_48h' => 'integer',
             'protected_count' => 'integer',
         ];
+    }
+
+    /**
+     * @return Attribute<string, string|Department>
+     */
+    protected function department(): Attribute
+    {
+        return Attribute::make(
+            get: fn (string|Department|null $value): string => $value instanceof Department
+                ? $value->value
+                : (trim((string) $value) !== '' ? trim((string) $value) : Department::OPERATIONS->value),
+            set: fn (string|Department $value): string => Department::normalize($value),
+        )->withoutObjectCaching();
     }
 
     public function isAvailable(): bool

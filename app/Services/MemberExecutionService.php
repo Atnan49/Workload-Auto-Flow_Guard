@@ -55,7 +55,7 @@ class MemberExecutionService
             $ticketLoadPoints = ((int) $ticket->cognitive_weight) * 12;
             $peer = Member::where('workspace_id', $workspace->id)
                 ->where('id', '!=', $member->id)
-                ->where('department', $member->department->value)
+                ->where('department', $member->department)
                 ->where('availability_status', MemberAvailability::AVAILABLE->value)
                 ->where('circuit_state', CircuitState::CLOSED->value)
                 ->orderBy('active_load_pct')
@@ -76,7 +76,7 @@ class MemberExecutionService
                     'assigned_member_id' => null,
                 ]);
                 $action = DecisionAction::ESCALATE_LEAD;
-                $reason = "Semua rekan divisi {$member->department->value} sedang padat; tiket dieskalasi ke Team Lead.";
+                $reason = "Semua rekan divisi {$member->department} sedang padat; tiket dieskalasi ke Team Lead.";
             }
 
             TicketEvent::create([

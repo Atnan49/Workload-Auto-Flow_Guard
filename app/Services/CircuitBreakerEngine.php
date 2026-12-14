@@ -268,7 +268,7 @@ class CircuitBreakerEngine
         $peer = $members
             ->filter(fn (Member $m): bool => $m->id !== $preferred->id
                 && $m->isAvailable()
-                && $m->department === $preferred->department
+                && strcasecmp($m->department, $preferred->department) === 0
                 && $m->circuit_state === CircuitState::CLOSED
                 && ($m->active_load_pct + $ticketLoadPoints) < $workspace->red_threshold)
             ->sortBy('active_load_pct')
@@ -318,7 +318,7 @@ class CircuitBreakerEngine
             TicketStatus::ASSIGNED,
             $preferred,
             null,
-            "Tidak ada peer CLOSED tersedia di divisi {$preferred->department->value}; {$preferred->name} ({$preferred->active_load_pct}%) tetap ditugaskan di bawah ambang batas merah.",
+            "Tidak ada peer CLOSED tersedia di divisi {$preferred->department}; {$preferred->name} ({$preferred->active_load_pct}%) tetap ditugaskan di bawah ambang batas merah.",
         ];
     }
 
@@ -339,8 +339,14 @@ class CircuitBreakerEngine
             }
         }
 
-        return $available->where('department', $eval->recommendedDomain)->sortBy('active_load_pct')->first()
-            ?? $available->where('department', \App\Enums\Department::OPERATIONS)->sortBy('active_load_pct')->first()
+        return $available
+            ->filter(fn (Member $m): bool => strcasecmp($m->department, $eval->recommendedDomain) === 0)
+            ->sortBy('active_load_pct')
+            ->first()
+            ?? $available
+                ->filter(fn (Member $m): bool => strcasecmp($m->department, \App\Enums\Department::OPERATIONS->value) === 0)
+                ->sortBy('active_load_pct')
+                ->first()
             ?? $available->sortBy('active_load_pct')->first();
     }
 

@@ -76,7 +76,7 @@ class JevDecisionServiceTest extends TestCase
         //            = round(0.425 + 0.270 + 0.168, 3) = 0.863
         $this->assertSame(DecisionSource::JEV, $result->source);
         $this->assertSame(4, $result->cognitiveWeight); // clamp(round(3.2)+1, 1, 5)
-        $this->assertSame(Department::IT, $result->recommendedDomain);
+        $this->assertSame('IT', $result->recommendedDomain);
         $this->assertSame('allow', $result->recommendedAction);
         $this->assertSame($member->id, $result->selectedMemberId);
         $this->assertEqualsWithDelta(0.863, $result->confidence, 0.001);
@@ -114,7 +114,7 @@ class JevDecisionServiceTest extends TestCase
 
         $fallbackNoKey = $service->evaluate($workspace, $ticket, collect([$member]), $nightTime);
         $this->assertSame(DecisionSource::FALLBACK, $fallbackNoKey->source);
-        $this->assertSame(Department::CREATIVE, $fallbackNoKey->recommendedDomain);
+        $this->assertSame('Creative', $fallbackNoKey->recommendedDomain);
         $this->assertLessThan(0.5, $fallbackNoKey->criticalBlockerProb);
         $this->assertGreaterThanOrEqual(0.7, $fallbackNoKey->recoveryViolationProb);
 
@@ -127,5 +127,70 @@ class JevDecisionServiceTest extends TestCase
 
         $fallbackHttp = $service->evaluate($workspace, $ticket, collect([$member]), $nightTime);
         $this->assertSame(DecisionSource::FALLBACK, $fallbackHttp->source);
+    }
+
+    public function test_builds_dynamic_domain_criteria_and_routes_custom_non_it_categories(): void
+    {
+        config()->set('services.jev.api_key', 'test-jev-key');
+        config()->set('services.jev.endpoint', 'https://api.typesafe.ai/v1/systemone');
+
+        $workspace = Workspace::factory()->create();
+        $farmasi = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => 'Farmasi',
+            'role_title' => 'Apoteker',
+            'skills' => ['obat', 'resep', 'stok'],
+        ]);
+        $gudang = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'department' => 'Gudang',
+            'role_title' => 'Staff Logistik',
+            'skills' => ['pengiriman', 'packing', 'kurir'],
+        ]);
+        $ticket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::INCIDENT,
+            'title' => 'Stok habis obat antibiotik darurat di Farmasi',
+            'description' => 'Resep pasien tidak bisa ditebus karena stok obat kosong.',
+        ]);
+
+        Http::fake([
+            'https://api.typesafe.ai/v1/systemone' => Http::response([
+                'answers' => [
+                    'is_critical_blocker' => ['noul' => 0.91],
+                    'violates_recovery_boundary' => ['noul' => 0.10],
+                    'is_sticky_revision' => ['noul' => 0.05],
+                    'cognitive_load_impact' => ['score' => 3.0],
+                    'recommended_domain' => [
+                        'choice' => 'Farmasi',
+                        'probabilities' => ['Farmasi' => 0.94, 'Gudang' => 0.06],
+                    ],
+                    'recommended_action' => [
+                        'choice' => 'allow',
+                        'probabilities' => ['allow' => 0.90],
+                    ],
+                    'selected_member_id' => [
+                        'choice' => 'member_'.$farmasi->id,
+                        'probabilities' => ['member_'.$farmasi->id => 0.93],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $result = app(JevDecisionService::class)->evaluate(
+            $workspace,
+            $ticket,
+            collect([$farmasi, $gudang]),
+            CarbonImmutable::parse('2026-12-07 10:30:00', 'Asia/Jakarta')
+        );
+
+        $this->assertSame('Farmasi', $result->recommendedDomain);
+        $this->assertSame($farmasi->id, $result->selectedMemberId);
+
+        Http::assertSent(function ($request): bool {
+            $criteria = $request->data()['questions']['recommended_domain']['criteria'] ?? [];
+
+            return isset($criteria['Farmasi'], $criteria['Gudang']) && ! isset($criteria['IT']);
+        });
     }
 }

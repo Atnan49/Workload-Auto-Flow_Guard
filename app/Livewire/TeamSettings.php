@@ -140,7 +140,7 @@ class TeamSettings extends Component
         $this->editingMemberId = $member->id;
         $this->memberName = $member->name;
         $this->memberRoleTitle = $member->role_title;
-        $this->memberDepartment = $member->department?->value ?? 'IT';
+        $this->memberDepartment = $member->department ?: Department::OPERATIONS->value;
         $this->memberSkills = implode(', ', $member->skills ?? []);
         $this->memberStandby = (bool) $member->is_standby;
         $this->provisionAccount = false;
@@ -164,7 +164,7 @@ class TeamSettings extends Component
         $rules = [
             'memberName' => ['required', 'string', 'max:100'],
             'memberRoleTitle' => ['required', 'string', 'max:80'],
-            'memberDepartment' => ['required', Rule::in(array_column(Department::cases(), 'value'))],
+            'memberDepartment' => ['required', 'string', 'min:2', 'max:24'],
             'memberSkills' => ['required', 'string', 'max:250'],
             'userRole' => ['required', Rule::in(['lead', 'cs', 'member'])],
         ];
@@ -175,7 +175,12 @@ class TeamSettings extends Component
             $rules['userPassword'] = [$existingMember?->user_id ? 'nullable' : 'required', 'string', 'min:8'];
         }
 
-        $validated = $this->validate($rules);
+        $validated = $this->validate($rules, [
+            'memberDepartment.required' => 'Kategori / divisi anggota wajib diisi.',
+            'memberDepartment.max' => 'Nama kategori maksimal 24 karakter.',
+        ]);
+
+        $normalizedDepartment = Department::normalize($validated['memberDepartment'], $workspace->departmentNames());
 
         $skills = collect(explode(',', $validated['memberSkills']))
             ->map(fn (string $tag) => mb_strtolower(trim($tag)))
@@ -183,7 +188,7 @@ class TeamSettings extends Component
             ->values()
             ->all();
 
-        DB::transaction(function () use ($workspace, $existingMember, $validated, $skills): void {
+        DB::transaction(function () use ($workspace, $existingMember, $validated, $normalizedDepartment, $skills): void {
             $userId = $existingMember?->user_id;
 
             if ($this->provisionAccount) {
@@ -212,7 +217,7 @@ class TeamSettings extends Component
                 'user_id' => $userId,
                 'name' => $validated['memberName'],
                 'role_title' => $validated['memberRoleTitle'],
-                'department' => Department::from($validated['memberDepartment']),
+                'department' => $normalizedDepartment,
                 'skills' => $skills,
                 'is_standby' => $this->memberStandby,
             ];
@@ -316,7 +321,7 @@ class TeamSettings extends Component
         $this->editingMemberId = null;
         $this->memberName = '';
         $this->memberRoleTitle = '';
-        $this->memberDepartment = 'IT';
+        $this->memberDepartment = '';
         $this->memberSkills = '';
         $this->memberStandby = false;
         $this->provisionAccount = false;
@@ -348,7 +353,7 @@ class TeamSettings extends Component
         return view('livewire.team-settings', [
             'workspace' => $workspace,
             'members' => $members,
-            'departments' => Department::cases(),
+            'departments' => $workspace->departmentSuggestions(),
             'jevKeyConfigured' => $jevKeyConfigured,
             'jevBadgeLabel' => $jevBadgeLabel,
             'portalUrl' => $portalUrl,

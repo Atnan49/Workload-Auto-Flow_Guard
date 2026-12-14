@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\DTOs;
 
 use App\Enums\DecisionSource;
-use App\Enums\Department;
 
 readonly class JevEvaluationResult
 {
@@ -19,7 +18,7 @@ readonly class JevEvaluationResult
         public float $recoveryViolationProb,
         public int $cognitiveWeight,
         public float $stickyRevisionProb,
-        public Department $recommendedDomain,
+        public string $recommendedDomain,
         public string $recommendedAction,
         public ?int $selectedMemberId,
         public float $confidence,
