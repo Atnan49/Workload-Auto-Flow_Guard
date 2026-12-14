@@ -1,89 +1,90 @@
 {{--
-INSTRUKSI WIBI (Branch: feat/frontend-ui)
----------------------------------------------------------------------------
-Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGUARD.figcraft.
+Tampilan halaman /register & /login (AuthLogin) — Editorial Daylight / NightShift.
 --}}
 <div class="py-4">
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        {{-- Left Card: Buat Akun & Workspace Tim (/register) --}}
-        <div class="wg-panel p-6 sm:p-8 space-y-5 lg:col-span-7 {{ ($primaryMode ?? 'login') === 'register' ? 'ring-2 ring-[#0066CC]/30' : '' }}">
-            <div>
+        {{-- Kolom Kiri: Buat Akun & Workspace Tim (/register) --}}
+        <section
+            class="wg-panel p-6 sm:p-8 space-y-6 lg:col-span-7"
+            @if(($primaryMode ?? 'login') === 'register')
+                style="border-color: var(--wg-brand);"
+            @endif
+        >
+            <div class="space-y-1">
                 <h1 class="text-[22px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
                     Buat Akun &amp; Workspace Tim
                 </h1>
-                <p class="mt-1 text-[13px]" style="color: var(--wg-text-secondary);">
-                    Daftar dengan email kerja untuk mulai membentuk alur kerja sehat tim Anda
+                <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                    Daftar dengan email kerja untuk mulai mengatur alur tugas dan batas beban tim Anda.
                 </p>
             </div>
 
             <form wire:submit="register" class="space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            NAMA LENGKAP
-                        </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="reg-name" class="wg-label">Nama lengkap</label>
                         <input
+                            id="reg-name"
                             type="text"
                             wire:model="name"
+                            autocomplete="name"
                             placeholder="Nama lengkap Anda"
-                            class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
+                            class="wg-input"
                             required
                         >
-                        @error('name') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                        @error('name') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
 
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            NAMA PERUSAHAAN / TIM
-                        </label>
+                    <div>
+                        <label for="reg-company" class="wg-label">Nama perusahaan atau tim</label>
                         <input
+                            id="reg-company"
                             type="text"
                             wire:model="companyName"
+                            autocomplete="organization"
                             placeholder="PT Contoh Indonesia"
-                            class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
+                            class="wg-input"
                             required
                         >
-                        @error('companyName') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                        @error('companyName') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
-                <div class="wg-inset p-3.5" style="border-color: color-mix(in srgb, var(--wg-brand) 40%, var(--wg-border));">
-                    <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">
-                        EMAIL KERJA (AKUN TEAM LEAD)
-                    </label>
+                <div>
+                    <label for="reg-email" class="wg-label">Email kerja (akun Team Lead)</label>
                     <input
+                        id="reg-email"
                         type="email"
                         wire:model="email"
+                        autocomplete="email"
                         placeholder="nama@perusahaan.com"
-                        class="mt-1 w-full bg-transparent text-[13px] font-semibold focus:outline-none"
-                        style="color: var(--wg-text-primary);"
+                        class="wg-input"
                         required
                     >
-                    @error('email') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                    @error('email') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div class="wg-inset p-3.5" x-data="{ show: false }">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            KATA SANDI
-                        </label>
-                        <div class="mt-1 flex items-center gap-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div x-data="{ show: false }">
+                        <label for="reg-password" class="wg-label">Kata sandi</label>
+                        <div class="relative">
                             <input
+                                id="reg-password"
+                                type="password"
                                 :type="show ? 'text' : 'password'"
                                 wire:model="password"
+                                autocomplete="new-password"
                                 placeholder="Minimal 8 karakter"
-                                class="w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                                style="color: var(--wg-text-primary);"
+                                class="wg-input pr-11"
                                 required
                             >
                             <button
                                 type="button"
                                 @click="show = !show"
+                                aria-label="Lihat kata sandi"
                                 :aria-pressed="show.toString()"
                                 :aria-label="show ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
-                                class="shrink-0 rounded-md p-1 transition hover:opacity-80 cursor-pointer"
+                                class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:opacity-80"
                                 style="color: var(--wg-text-secondary);"
                             >
                                 <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
@@ -95,28 +96,29 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                                 </svg>
                             </button>
                         </div>
-                        @error('password') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                        @error('password') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
 
-                    <div class="wg-inset p-3.5" x-data="{ show: false }">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            KONFIRMASI KATA SANDI
-                        </label>
-                        <div class="mt-1 flex items-center gap-2">
+                    <div x-data="{ show: false }">
+                        <label for="reg-password-confirm" class="wg-label">Konfirmasi kata sandi</label>
+                        <div class="relative">
                             <input
+                                id="reg-password-confirm"
+                                type="password"
                                 :type="show ? 'text' : 'password'"
                                 wire:model="passwordConfirmation"
+                                autocomplete="new-password"
                                 placeholder="Ulangi kata sandi"
-                                class="w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                                style="color: var(--wg-text-primary);"
+                                class="wg-input pr-11"
                                 required
                             >
                             <button
                                 type="button"
                                 @click="show = !show"
+                                aria-label="Lihat konfirmasi kata sandi"
                                 :aria-pressed="show.toString()"
                                 :aria-label="show ? 'Sembunyikan konfirmasi kata sandi' : 'Lihat konfirmasi kata sandi'"
-                                class="shrink-0 rounded-md p-1 transition hover:opacity-80 cursor-pointer"
+                                class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:opacity-80"
                                 style="color: var(--wg-text-secondary);"
                             >
                                 <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
@@ -131,55 +133,59 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                     </div>
                 </div>
 
-                <div class="wg-inset p-3.5 text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                    Workspace baru otomatis aktif tanpa kode OTP dan langsung masuk ke langkah onboarding untuk menambah anggota tim pertama.
-                </div>
+                <p class="text-[12px] leading-relaxed pt-1" style="color: var(--wg-text-secondary);">
+                    Workspace baru langsung aktif tanpa OTP dan diarahkan ke langkah onboarding untuk menambah anggota tim pertama.
+                </p>
 
-                <button type="submit" class="wg-btn-primary w-full py-3" wire:loading.attr="disabled">
-                    <span wire:loading.remove wire:target="register">Buat Workspace &amp; Tambah Anggota Tim &gt;</span>
+                <button type="submit" class="wg-btn-primary w-full py-2.5" wire:loading.attr="disabled">
+                    <span wire:loading.remove wire:target="register">Buat Workspace &amp; Tambah Anggota Tim</span>
                     <span wire:loading wire:target="register">Membuat Workspace...</span>
                 </button>
             </form>
-        </div>
+        </section>
 
-        {{-- Right Card: Masuk ke Akun Terdaftar (/login) --}}
-        <div class="wg-panel p-6 sm:p-8 space-y-5 lg:col-span-5 {{ ($primaryMode ?? 'login') === 'login' ? 'ring-2 ring-[#0066CC]/30' : '' }}">
-            <div>
+        {{-- Kolom Kanan: Masuk ke Akun Terdaftar (/login) --}}
+        <section
+            class="wg-panel p-6 sm:p-8 space-y-6 lg:col-span-5"
+            @if(($primaryMode ?? 'login') === 'login')
+                style="border-color: var(--wg-brand);"
+            @endif
+        >
+            <div class="space-y-1">
                 <h2 class="text-[22px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
                     Masuk ke Akun Terdaftar
                 </h2>
-                <p class="mt-1 text-[13px]" style="color: var(--wg-text-secondary);">
-                    Untuk Team Lead, CS, dan Anggota yang akun emailnya sudah ditambahkan oleh Lead
+                <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                    Untuk Team Lead, CS, dan Anggota yang akunnya sudah didaftarkan oleh Lead.
                 </p>
             </div>
 
-            <form wire:submit="login" class="space-y-3.5">
-                <div class="wg-inset p-3.5">
-                    <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                        EMAIL TERDAFTAR
-                    </label>
+            <form wire:submit="login" class="space-y-4">
+                <div>
+                    <label for="login-email" class="wg-label">Email terdaftar</label>
                     <input
+                        id="login-email"
                         type="email"
                         wire:model="loginEmail"
+                        autocomplete="email"
                         placeholder="nama@perusahaan.com"
-                        class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                        style="color: var(--wg-text-primary);"
+                        class="wg-input"
                         required
                     >
-                    @error('loginEmail') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                    @error('loginEmail') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                 </div>
 
-                <div class="wg-inset p-3.5" x-data="{ show: false }">
-                    <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                        KATA SANDI
-                    </label>
-                    <div class="mt-1 flex items-center gap-2">
+                <div x-data="{ show: false }">
+                    <label for="login-password" class="wg-label">Kata sandi</label>
+                    <div class="relative">
                         <input
+                            id="login-password"
+                            type="password"
                             :type="show ? 'text' : 'password'"
                             wire:model="loginPassword"
-                            placeholder="••••••••••••"
-                            class="w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
+                            autocomplete="current-password"
+                            placeholder="Masukkan kata sandi"
+                            class="wg-input pr-11"
                             required
                         >
                         <button
@@ -187,7 +193,7 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                             @click="show = !show"
                             :aria-pressed="show.toString()"
                             :aria-label="show ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
-                            class="shrink-0 rounded-md p-1 transition hover:opacity-80 cursor-pointer"
+                            class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:opacity-80"
                             style="color: var(--wg-text-secondary);"
                         >
                             <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
@@ -199,35 +205,46 @@ Tampilan halaman `/register` & `/login` sesuai 02b - Daftar & Masuk di UIUXWAFGU
                             </svg>
                         </button>
                     </div>
-                    @error('loginPassword') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                    @error('loginPassword') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                 </div>
 
-                <div class="flex items-center justify-between text-[11px]">
-                    <label class="inline-flex items-center gap-2 cursor-pointer" style="color: var(--wg-text-secondary);">
-                        <input type="checkbox" wire:model="remember" class="rounded border-gray-300 text-[#0066CC]">
+                <div class="flex items-center justify-between gap-2 text-[12px]">
+                    <label for="login-remember" class="inline-flex items-center gap-2" style="color: var(--wg-text-secondary);">
+                        <input id="login-remember" type="checkbox" wire:model="remember" class="h-4 w-4 rounded accent-[#0066CC]">
                         <span>Tetap masuk di perangkat ini</span>
                     </label>
-                    <span class="font-semibold" style="color: var(--wg-brand-soft-text);">Rute otomatis per peran</span>
                 </div>
 
                 <button
                     type="submit"
-                    class="w-full rounded-xl py-3 text-[13px] font-semibold transition hover:opacity-90 cursor-pointer"
-                    style="background-color: var(--wg-text-primary); color: var(--wg-surface); box-shadow: var(--wg-shadow-pill);"
+                    class="w-full min-h-[42px] rounded-lg px-4 py-2.5 text-[13px] font-semibold hover:opacity-90"
+                    style="background-color: var(--wg-text-primary); color: var(--wg-surface);"
+                    wire:loading.attr="disabled"
                 >
-                    <span wire:loading.remove wire:target="login">Masuk ke Workspace (/login)</span>
+                    <span wire:loading.remove wire:target="login">Masuk ke Workspace</span>
                     <span wire:loading wire:target="login">Memeriksa Akun...</span>
                 </button>
             </form>
 
-            <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-brand-soft);">
-                <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">
-                    PEMETAAN HALAMAN SETELAH MASUK
+            <div class="pt-4 border-t space-y-1.5" style="border-color: var(--wg-border);">
+                <div class="text-[12px] font-semibold" style="color: var(--wg-text-primary);">
+                    Arah halaman setelah masuk
                 </div>
-                <div class="text-[13px] font-medium" style="color: var(--wg-text-primary);">
-                    Lead -&gt; Control Room | CS -&gt; Meja Triage | Anggota -&gt; Workspace Fokus Pribadi
-                </div>
+                <dl class="grid grid-cols-1 gap-1 text-[12px]" style="color: var(--wg-text-secondary);">
+                    <div class="flex items-center justify-between gap-2">
+                        <dt>Team Lead</dt>
+                        <dd class="font-medium" style="color: var(--wg-text-primary);">Control Room</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <dt>Customer Service</dt>
+                        <dd class="font-medium" style="color: var(--wg-text-primary);">Meja CS</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <dt>Anggota Tim</dt>
+                        <dd class="font-medium" style="color: var(--wg-text-primary);">Workspace Fokus</dd>
+                    </div>
+                </dl>
             </div>
-        </div>
+        </section>
     </div>
 </div>

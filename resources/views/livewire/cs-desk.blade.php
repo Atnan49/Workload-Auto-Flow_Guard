@@ -1,9 +1,7 @@
 {{--
-INSTRUKSI WIBI (Branch: feat/frontend-ui)
----------------------------------------------------------------------------
-Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUARD.figcraft.
+Tampilan halaman /cs-desk (CsDesk, wire:poll.2s) — Editorial Daylight / NightShift.
 --}}
-<div class="space-y-5 py-1" wire:poll.2s>
+<div class="space-y-6 py-1" wire:poll.2s>
     {{-- Page Header Bar --}}
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -11,30 +9,33 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                 Meja Eskalasi &amp; Triage CS
             </h1>
             <p class="mt-0.5 text-[13px]" style="color: var(--wg-text-secondary);">
-                Saring komplain pelanggan sebelum mengganggu fokus tim teknis {{ $workspace->name }}
+                Saring komplain pelanggan sebelum mengganggu fokus tim teknis {{ $workspace->name }}.
             </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
-            <div class="wg-segmented">
+            <div class="wg-segmented" role="group" aria-label="Filter antrean tiket CS">
                 <button
                     type="button"
                     wire:click="$set('activeTab', 'monitored')"
-                    class="wg-segmented-item !text-[11px] cursor-pointer {{ $activeTab === 'monitored' ? 'wg-segmented-item-active' : '' }}"
+                    aria-pressed="{{ $activeTab === 'monitored' ? 'true' : 'false' }}"
+                    class="wg-segmented-item !text-[12px] tabular-nums {{ $activeTab === 'monitored' ? 'wg-segmented-item-active' : '' }}"
                 >
                     Dipantau Jev ({{ $monitoredCount }})
                 </button>
                 <button
                     type="button"
                     wire:click="$set('activeTab', 'triage')"
-                    class="wg-segmented-item !text-[11px] cursor-pointer {{ $activeTab === 'triage' ? 'wg-segmented-item-active' : '' }}"
+                    aria-pressed="{{ $activeTab === 'triage' ? 'true' : 'false' }}"
+                    class="wg-segmented-item !text-[12px] tabular-nums {{ $activeTab === 'triage' ? 'wg-segmented-item-active' : '' }}"
                 >
                     Triage Baru ({{ $triageCount }})
                 </button>
                 <button
                     type="button"
                     wire:click="$set('activeTab', 'digest')"
-                    class="wg-segmented-item !text-[11px] cursor-pointer {{ $activeTab === 'digest' ? 'wg-segmented-item-active' : '' }}"
+                    aria-pressed="{{ $activeTab === 'digest' ? 'true' : 'false' }}"
+                    class="wg-segmented-item !text-[12px] tabular-nums {{ $activeTab === 'digest' ? 'wg-segmented-item-active' : '' }}"
                 >
                     Digest Pagi ({{ $digestCount }})
                 </button>
@@ -47,30 +48,35 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
     </div>
 
     @if($flashMessage)
-        <div class="rounded-xl px-4 py-3 text-[13px] font-semibold flex items-center justify-between gap-3" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
+        <div
+            role="status"
+            class="rounded-xl px-4 py-3 text-[13px] font-medium flex items-center justify-between gap-3"
+            style="background-color: var(--wg-closed-bg); color: var(--wg-closed); border: 1px solid color-mix(in srgb, var(--wg-closed) 25%, transparent);"
+        >
             <span>{{ $flashMessage }}</span>
-            <button type="button" wire:click="$set('flashMessage', null)" class="text-xs underline cursor-pointer">Tutup</button>
+            <button type="button" wire:click="$set('flashMessage', null)" class="text-[12px] font-semibold underline">Tutup</button>
         </div>
     @endif
 
     {{-- Split Workspace --}}
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        {{-- Left Queue Column --}}
-        <div class="space-y-3 lg:col-span-5">
-            <div class="wg-card px-4 py-2.5 flex items-center justify-between gap-2">
+        {{-- Kolom Kiri: Daftar Antrean --}}
+        <section class="space-y-3 lg:col-span-5" aria-label="Daftar antrean tiket">
+            <div class="relative">
                 <input
-                    type="text"
+                    type="search"
                     wire:model.live.debounce.300ms="searchQuery"
-                    placeholder="Cari nomor tiket WAF, pelanggan, atau alasan triage..."
-                    class="w-full bg-transparent text-[13px] focus:outline-none"
-                    style="color: var(--wg-text-primary);"
+                    aria-label="Cari nomor tiket, pelanggan, atau alasan triage"
+                    placeholder="Cari kode WAF, pelanggan, atau kata kunci..."
+                    class="wg-input pr-20"
+                    style="background-color: var(--wg-surface);"
                 >
-                <span class="shrink-0 text-[11px] font-semibold" style="color: var(--wg-text-secondary);">
-                    {{ $tickets->count() }} Tiket
+                <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold tabular-nums" style="color: var(--wg-text-secondary);">
+                    {{ $tickets->count() }} tiket
                 </span>
             </div>
 
-            <div class="space-y-3">
+            <div class="space-y-2.5">
                 @forelse($tickets as $ticket)
                     @php
                         $isSelected = $selectedTicket && $selectedTicket->id === $ticket->id;
@@ -79,42 +85,62 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                     <button
                         type="button"
                         wire:click="selectTicket({{ $ticket->id }})"
-                        class="wg-card w-full text-left p-4 space-y-2 transition cursor-pointer {{ $isSelected ? 'ring-2 ring-[#0066CC]' : 'hover:opacity-95' }}"
+                        @if($isSelected) aria-current="true" @endif
+                        class="wg-card w-full text-left p-4 space-y-2"
+                        style="{{ $isSelected ? 'border-color: var(--wg-brand); background-color: var(--wg-brand-soft);' : '' }}"
                     >
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-text-primary);">
+                                <span class="font-mono text-[12px] font-semibold" style="color: var(--wg-text-primary);">
                                     {{ $ticket->tracking_code }}
                                 </span>
                                 <x-status-pill :status="$latestLog?->action ?? $ticket->status" />
                             </div>
-                            <span class="font-mono text-[11px]" style="color: var(--wg-text-secondary);">
+                            <span class="font-mono text-[11px] tabular-nums" style="color: var(--wg-text-secondary);">
                                 {{ $ticket->created_at?->format('H:i') }} WIB
                             </span>
                         </div>
 
-                        <div class="text-[15px] font-semibold leading-snug" style="color: var(--wg-text-primary);">
+                        <div class="text-[14px] font-semibold leading-snug" style="color: var(--wg-text-primary);">
                             {{ $ticket->title }}
                         </div>
 
-                        <div class="text-[12px] line-clamp-2" style="color: var(--wg-text-secondary);">
+                        <div class="text-[12px] line-clamp-2 leading-relaxed" style="color: var(--wg-text-secondary);">
                             {{ $latestLog?->reason_summary ?? $ticket->description }}
                         </div>
 
                         <div class="text-[11px] font-semibold" style="color: {{ $isSelected ? 'var(--wg-brand-soft-text)' : 'var(--wg-text-secondary)' }};">
-                            {{ $ticket->reporter_name ?? 'Pelanggan' }} | {{ $ticket->assignedMember ? 'Ditangani '.$ticket->assignedMember->name : $ticket->status->labelPelapor() }}
+                            {{ $ticket->reporter_name ?? 'Pelanggan' }} · {{ $ticket->assignedMember ? 'Ditangani '.$ticket->assignedMember->name : $ticket->status->labelPelapor() }}
                         </div>
                     </button>
                 @empty
-                    <div class="wg-card p-6 text-center text-[13px]" style="color: var(--wg-text-secondary);">
-                        Tidak ada tiket di tab ini.
+                    <div class="wg-panel p-6 space-y-3">
+                        <div class="text-[14px] font-semibold" style="color: var(--wg-text-primary);">
+                            Antrean pada tab ini kosong
+                        </div>
+                        <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                            @if($searchQuery)
+                                Tidak ada tiket yang cocok dengan kata kunci "{{ $searchQuery }}".
+                            @else
+                                Belum ada tiket masuk pada kategori ini. Catat laporan baru dari kanal WhatsApp, telepon, atau live chat untuk memulai triage.
+                            @endif
+                        </p>
+                        @if($searchQuery)
+                            <button type="button" wire:click="$set('searchQuery', '')" class="wg-btn-secondary">
+                                Bersihkan Pencarian
+                            </button>
+                        @else
+                            <button type="button" wire:click="$set('showCreateModal', true)" class="wg-btn-secondary">
+                                + Catat Laporan Kanal CS
+                            </button>
+                        @endif
                     </div>
                 @endforelse
             </div>
-        </div>
+        </section>
 
-        {{-- Right Inspector Column --}}
-        <div class="wg-panel p-6 space-y-5 lg:col-span-7">
+        {{-- Kolom Kanan: Inspector Tiket --}}
+        <section class="wg-panel p-6 space-y-5 lg:col-span-7" aria-label="Detail tiket terpilih">
             @if($selectedTicket)
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-4" style="border-color: var(--wg-border);">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -126,22 +152,22 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                             <x-status-pill :status="$selectedDecision->action" />
                         @endif
                     </div>
-                    <span class="font-mono text-[11px] font-semibold" style="color: var(--wg-text-secondary);">
+                    <span class="font-mono text-[11px] font-medium tabular-nums" style="color: var(--wg-text-secondary);">
                         @if($selectedDecision)
-                            Confidence {{ number_format((float) $selectedDecision->confidence, 3) }} |
+                            Confidence {{ number_format((float) $selectedDecision->confidence, 3) }} ·
                         @endif
                         {{ $selectedTicket->created_at?->format('H:i') }} WIB
                     </span>
                 </div>
 
                 <div class="space-y-3">
-                    <h2 class="text-[20px] sm:text-[22px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
+                    <h2 class="text-[20px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
                         {{ $selectedTicket->title }}
                     </h2>
 
                     <div class="wg-inset p-4 space-y-1.5">
-                        <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            KRONOLOGI PELAPOR &amp; PELANGGAN ({{ strtoupper($selectedTicket->reporter_name ?? 'Pelanggan') }})
+                        <div class="text-[12px] font-semibold" style="color: var(--wg-text-secondary);">
+                            Kronologi pelapor ({{ $selectedTicket->reporter_name ?? 'Pelanggan' }})
                         </div>
                         <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-primary);">
                             {{ $selectedTicket->description }}
@@ -150,11 +176,11 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                 </div>
 
                 {{-- Saran Jev Gatekeeper --}}
-                <div class="rounded-2xl p-4 space-y-1.5" style="background-color: var(--wg-brand-soft);">
-                    <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">
-                        SARAN JEV GATEKEEPER
+                <div class="rounded-xl p-4 space-y-1.5" style="background-color: var(--wg-brand-soft);">
+                    <div class="text-[12px] font-semibold" style="color: var(--wg-brand-soft-text);">
+                        Saran Jev Gatekeeper
                     </div>
-                    <div class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                    <div class="text-[15px] font-semibold" style="color: var(--wg-text-primary);">
                         @if($selectedTicket->status === \App\Enums\TicketStatus::CS_TRIAGE)
                             Evaluasi Tier-1 di Meja CS atau Eskalasi ke WafGuard Jev
                         @elseif($selectedTicket->assignedMember)
@@ -164,7 +190,7 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                         @endif
                     </div>
                     <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                        {{ $selectedDecision?->reason_summary ?? 'Tiket baru dari kanal CS. Anda bisa menyelesaikannya langsung di Tier-1 atau mengirim ke Jev AI untuk routing otomatis berbasis kapasitas tim.' }}
+                        {{ $selectedDecision?->reason_summary ?? 'Tiket baru dari kanal CS. Anda dapat menyelesaikannya langsung di Tier-1 atau mengirim ke Jev AI untuk routing otomatis berbasis kapasitas tim.' }}
                     </p>
                 </div>
 
@@ -172,7 +198,7 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                 @if($standbyCandidate || $busyCandidate)
                     <div class="space-y-2.5">
                         <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                            Simulasi Dampak Beban Kandidat Penerima
+                            Proyeksi dampak beban kandidat penerima
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             @if($standbyCandidate)
@@ -181,10 +207,10 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                                     <x-load-ring :percent="$standbyCandidate->active_load_pct" :amber="$workspace->amber_threshold" :red="$workspace->red_threshold" :size="44" />
                                     <div class="min-w-0">
                                         <div class="text-[13px] font-semibold truncate" style="color: var(--wg-text-primary);">
-                                            {{ $standbyCandidate->name }} | {{ $standbyCandidate->role_title }}
+                                            {{ $standbyCandidate->name }} · {{ $standbyCandidate->role_title }}
                                         </div>
-                                        <div class="text-[11px] font-semibold" style="color: var(--wg-closed);">
-                                            {{ $standbyCandidate->active_load_pct }}% -&gt; {{ $afterSafe }}% | Kapasitas Aman
+                                        <div class="text-[12px] font-semibold tabular-nums" style="color: var(--wg-closed);">
+                                            {{ $standbyCandidate->active_load_pct }}% → {{ $afterSafe }}% · Kapasitas aman
                                         </div>
                                     </div>
                                 </div>
@@ -196,10 +222,10 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                                     <x-load-ring :percent="$busyCandidate->active_load_pct" :amber="$workspace->amber_threshold" :red="$workspace->red_threshold" :size="44" />
                                     <div class="min-w-0">
                                         <div class="text-[13px] font-semibold truncate" style="color: var(--wg-text-primary);">
-                                            {{ $busyCandidate->name }} | {{ $busyCandidate->role_title }}
+                                            {{ $busyCandidate->name }} · {{ $busyCandidate->role_title }}
                                         </div>
-                                        <div class="text-[11px] font-semibold" style="color: {{ $afterBusy >= $workspace->red_threshold ? 'var(--wg-open)' : 'var(--wg-amber)' }};">
-                                            {{ $busyCandidate->active_load_pct }}% -&gt; {{ $afterBusy }}% | {{ $afterBusy >= $workspace->red_threshold ? 'Risiko Overload' : 'Beban Padat' }}
+                                        <div class="text-[12px] font-semibold tabular-nums" style="color: {{ $afterBusy >= $workspace->red_threshold ? 'var(--wg-open)' : 'var(--wg-amber)' }};">
+                                            {{ $busyCandidate->active_load_pct }}% → {{ $afterBusy }}% · {{ $afterBusy >= $workspace->red_threshold ? 'Risiko overload' : 'Beban padat' }}
                                         </div>
                                     </div>
                                 </div>
@@ -209,14 +235,15 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                 @endif
 
                 {{-- Catatan CS --}}
-                <div class="space-y-1.5">
-                    <label class="block text-[12px] font-semibold" style="color: var(--wg-text-secondary);">
-                        Catatan Triage CS (Disertakan ke Jev AI saat eskalasi)
+                <div>
+                    <label for="cs-triage-notes" class="wg-label">
+                        Catatan triage CS (disertakan ke Jev AI saat eskalasi)
                     </label>
                     <textarea
+                        id="cs-triage-notes"
                         wire:model="csNotes"
                         rows="2"
-                        placeholder="Tambahkan hasil verifikasi order, langkah Tier-1, atau konteks pelanggan..."
+                        placeholder="Tambahkan hasil verifikasi pesanan, langkah Tier-1, atau konteks pelanggan..."
                         class="wg-input resize-y"
                     ></textarea>
                 </div>
@@ -234,57 +261,72 @@ Tampilan halaman `/cs-desk` (CsDesk) sesuai 04 - Meja Eskalasi CS di UIUXWAFGUAR
                     </button>
                 </div>
             @else
-                <div class="py-12 text-center text-[13px]" style="color: var(--wg-text-secondary);">
-                    Pilih tiket di panel kiri atau catat laporan kanal CS baru.
+                <div class="py-10 space-y-3">
+                    <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                        Belum ada tiket terpilih
+                    </h2>
+                    <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                        Pilih salah satu tiket di kolom kiri untuk memeriksa kronologi dan saran Jev AI, atau catat laporan baru dari kanal CS.
+                    </p>
+                    <button type="button" wire:click="$set('showCreateModal', true)" class="wg-btn-primary">
+                        + Catat Laporan Kanal CS
+                    </button>
                 </div>
             @endif
-        </div>
+        </section>
     </div>
 
     {{-- Modal: Catat Laporan Kanal CS --}}
     @if($showCreateModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" wire:click.self="$set('showCreateModal', false)">
-            <div class="wg-panel w-full max-w-lg p-6 space-y-4">
-                <div class="flex items-center justify-between">
-                    <h3 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                        Catat Laporan Kanal CS (WhatsApp / Telepon / Live Chat)
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cs-create-modal-title"
+            @keydown.escape.window="$wire.set('showCreateModal', false)"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            wire:click.self="$set('showCreateModal', false)"
+        >
+            <div class="wg-popover w-full max-w-lg p-6 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 id="cs-create-modal-title" class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                        Catat Laporan Kanal CS
                     </h3>
-                    <button type="button" wire:click="$set('showCreateModal', false)" class="text-xs font-semibold cursor-pointer" style="color: var(--wg-text-secondary);">
+                    <button type="button" wire:click="$set('showCreateModal', false)" class="text-[12px] font-semibold" style="color: var(--wg-text-secondary);">
                         Tutup
                     </button>
                 </div>
 
-                <form wire:submit="createCsTicket" class="space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <form wire:submit="createCsTicket" class="space-y-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                            <label class="block text-[11px] font-semibold mb-1" style="color: var(--wg-text-secondary);">Jenis Tiket</label>
-                            <select wire:model="newTicketType" class="wg-input">
-                                <option value="complaint">Komplain</option>
-                                <option value="incident">Insiden</option>
-                                <option value="bug">Bug</option>
-                                <option value="revision">Revisi</option>
-                                <option value="request">Permintaan</option>
+                            <label for="cs-ticket-type" class="wg-label">Jenis tiket</label>
+                            <select id="cs-ticket-type" wire:model="newTicketType" class="wg-input">
+                                <option value="complaint" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Komplain</option>
+                                <option value="incident" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Insiden</option>
+                                <option value="bug" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Bug</option>
+                                <option value="revision" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Revisi</option>
+                                <option value="request" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Permintaan</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-[11px] font-semibold mb-1" style="color: var(--wg-text-secondary);">Nama Pelanggan</label>
-                            <input type="text" wire:model="newReporterName" placeholder="Nama Pelanggan" class="wg-input" required>
+                            <label for="cs-reporter-name" class="wg-label">Nama pelanggan</label>
+                            <input id="cs-reporter-name" type="text" wire:model="newReporterName" placeholder="Nama pelanggan" class="wg-input" required>
                         </div>
                     </div>
 
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1" style="color: var(--wg-text-secondary);">Ringkasan Keluhan</label>
-                        <input type="text" wire:model="newTitle" placeholder="Contoh: Voucher ongkir tidak terbaca saat checkout" class="wg-input" required>
+                        <label for="cs-new-title" class="wg-label">Ringkasan keluhan</label>
+                        <input id="cs-new-title" type="text" wire:model="newTitle" placeholder="Contoh: Voucher ongkir tidak terbaca saat checkout" class="wg-input" required>
                     </div>
 
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1" style="color: var(--wg-text-secondary);">Kronologi &amp; Detail</label>
-                        <textarea wire:model="newDescription" rows="3" placeholder="Rincian kendala pelanggan..." class="wg-input" required></textarea>
+                        <label for="cs-new-desc" class="wg-label">Kronologi &amp; detail</label>
+                        <textarea id="cs-new-desc" wire:model="newDescription" rows="3" placeholder="Rincian kendala pelanggan..." class="wg-input" required></textarea>
                     </div>
 
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1" style="color: var(--wg-text-secondary);">Kontak (Opsional)</label>
-                        <input type="text" wire:model="newReporterContact" placeholder="Email / No. WA" class="wg-input">
+                        <label for="cs-reporter-contact" class="wg-label">Kontak pelanggan (opsional)</label>
+                        <input id="cs-reporter-contact" type="text" wire:model="newReporterContact" placeholder="Email atau nomor WhatsApp" class="wg-input">
                     </div>
 
                     <div class="flex justify-end gap-2 pt-2">
