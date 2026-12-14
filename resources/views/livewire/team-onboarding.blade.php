@@ -1,155 +1,156 @@
 {{--
-INSTRUKSI WIBI (Branch: feat/frontend-ui)
----------------------------------------------------------------------------
-Tampilan halaman `/onboarding` sesuai 02c - Onboarding Tim di UIUXWAFGUARD.figcraft.
+Tampilan halaman /onboarding (TeamOnboarding) — Editorial Daylight / NightShift.
 --}}
 <div class="py-2 space-y-6">
     @if($flashMessage)
-        <div class="rounded-xl px-4 py-3 text-[13px] font-semibold flex items-center justify-between" style="background-color: var(--wg-closed-bg); color: var(--wg-closed);">
+        <div
+            role="status"
+            class="rounded-xl px-4 py-3 text-[13px] font-medium flex items-center justify-between gap-3"
+            style="background-color: var(--wg-closed-bg); color: var(--wg-closed); border: 1px solid color-mix(in srgb, var(--wg-closed) 25%, transparent);"
+        >
             <span>{{ $flashMessage }}</span>
-            <button type="button" wire:click="$set('flashMessage', null)" class="text-xs underline cursor-pointer">Tutup</button>
+            <button type="button" wire:click="$set('flashMessage', null)" class="text-[12px] font-semibold underline">Tutup</button>
         </div>
     @endif
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        {{-- Left Card: Form Tambah Anggota Tim --}}
-        <div class="wg-panel p-6 sm:p-8 space-y-5 lg:col-span-7">
-            <div>
+        {{-- Kolom Kiri: Form Tambah Anggota Tim --}}
+        <section class="wg-panel p-6 sm:p-8 space-y-6 lg:col-span-7">
+            <div class="space-y-1">
                 <h1 class="text-[22px] font-semibold tracking-tight" style="color: var(--wg-text-primary);">
                     Tambahkan Anggota Tim Pertama Anda
                 </h1>
-                <p class="mt-1 text-[13px]" style="color: var(--wg-text-secondary);">
-                    Setiap anggota otomatis dibuatkan akun email login ke Focus Workspace serta profil keahlian untuk routing Jev AI
+                <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                    Setiap anggota langsung mendapat akun login dan profil keahlian untuk routing otomatis Jev AI.
                 </p>
             </div>
 
             <form wire:submit="addMember" class="space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            NAMA LENGKAP ANGGOTA
-                        </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="onb-name" class="wg-label">Nama lengkap anggota</label>
                         <input
+                            id="onb-name"
                             type="text"
                             wire:model="memberName"
                             placeholder="Nama lengkap anggota"
-                            class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
+                            class="wg-input"
                             required
                         >
-                        @error('memberName') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                        @error('memberName') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
 
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            EMAIL LOGIN ANGGOTA
-                        </label>
+                    <div>
+                        <label for="onb-email" class="wg-label">Email login anggota</label>
                         <input
+                            id="onb-email"
                             type="email"
                             wire:model="memberEmail"
                             placeholder="nama@perusahaan.com"
-                            class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
+                            class="wg-input"
                             required
                         >
-                        @error('memberEmail') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                        @error('memberEmail') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            DIVISI / UNIT KERJA
-                        </label>
-                        <select
-                            wire:model="department"
-                            class="mt-1 w-full bg-transparent text-[13px] font-semibold focus:outline-none"
-                            style="color: var(--wg-text-primary);"
-                        >
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="onb-dept" class="wg-label">Divisi / unit kerja</label>
+                        <select id="onb-dept" wire:model="department" class="wg-input">
                             @foreach($departments as $dept)
-                                <option value="{{ $dept->value }}" style="color: #1D1D1F;">{{ $dept->value }}</option>
+                                <option value="{{ $dept->value }}" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">{{ $dept->value }}</option>
                             @endforeach
                         </select>
                     </div>
 
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            PERAN / JABATAN
-                        </label>
+                    <div>
+                        <label for="onb-role-title" class="wg-label">Peran / jabatan</label>
                         <input
+                            id="onb-role-title"
                             type="text"
                             wire:model="roleTitle"
                             placeholder="Backend Developer"
-                            class="mt-1 w-full bg-transparent text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
+                            class="wg-input"
                             required
                         >
-                        @error('roleTitle') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                        @error('roleTitle') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            PERAN AKSES LOGIN
-                        </label>
-                        <select
-                            wire:model="accountRole"
-                            class="mt-1 w-full bg-transparent text-[13px] font-semibold focus:outline-none"
-                            style="color: var(--wg-text-primary);"
-                        >
-                            <option value="member" style="color: #1D1D1F;">Anggota Tim (Focus Workspace)</option>
-                            <option value="cs" style="color: #1D1D1F;">Customer Service (Meja CS)</option>
-                            <option value="lead" style="color: #1D1D1F;">Team Lead (Kontrol Penuh)</option>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="onb-account-role" class="wg-label">Peran akses login</label>
+                        <select id="onb-account-role" wire:model="accountRole" class="wg-input">
+                            <option value="member" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Anggota Tim (Focus Workspace)</option>
+                            <option value="cs" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Customer Service (Meja CS)</option>
+                            <option value="lead" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">Team Lead (Kontrol Penuh)</option>
                         </select>
                     </div>
 
-                    <div class="wg-inset p-3.5">
-                        <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-text-secondary);">
-                            KATA SANDI AWAL ANGGOTA
-                        </label>
-                        <input
-                            type="password"
-                            wire:model="memberPassword"
-                            placeholder="Minimal 8 karakter"
-                            class="mt-1 w-full bg-transparent font-mono text-[13px] font-medium focus:outline-none"
-                            style="color: var(--wg-text-primary);"
-                            required
-                        >
-                        @error('memberPassword') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                    <div x-data="{ show: false }">
+                        <label for="onb-password" class="wg-label">Kata sandi awal anggota</label>
+                        <div class="relative">
+                            <input
+                                id="onb-password"
+                                type="password"
+                                :type="show ? 'text' : 'password'"
+                                wire:model="memberPassword"
+                                placeholder="Minimal 8 karakter"
+                                class="wg-input font-mono pr-11"
+                                required
+                            >
+                            <button
+                                type="button"
+                                @click="show = !show"
+                                aria-label="Lihat kata sandi"
+                                :aria-pressed="show.toString()"
+                                :aria-label="show ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
+                                class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:opacity-80"
+                                style="color: var(--wg-text-secondary);"
+                            >
+                                <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                <svg x-show="show" x-cloak class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 0 0 4.24 4.24M9.88 5.09A10.45 10.45 0 0 1 12 4.88c6 0 9.75 7.12 9.75 7.12a18.2 18.2 0 0 1-4.18 5.04M6.61 6.61A18.14 18.14 0 0 0 2.25 12s3.75 6.75 9.75 6.75a10.4 10.4 0 0 0 3.04-.45" />
+                                </svg>
+                            </button>
+                        </div>
+                        @error('memberPassword') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
-                <div class="wg-inset p-3.5" style="border-color: color-mix(in srgb, var(--wg-brand) 40%, var(--wg-border));">
-                    <label class="block text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">
-                        KEAHLIAN / TAG PENUGASAN OTOMATIS (JEV AI)
-                    </label>
+                <div>
+                    <label for="onb-skills" class="wg-label">Keahlian / tag penugasan otomatis (pisahkan dengan koma)</label>
                     <input
+                        id="onb-skills"
                         type="text"
                         wire:model="skillsInput"
                         placeholder="backend, database, api, checkout"
-                        class="mt-1 w-full bg-transparent text-[13px] font-semibold focus:outline-none"
-                        style="color: var(--wg-text-primary);"
+                        class="wg-input"
                         required
                     >
-                    @error('skillsInput') <p class="mt-1 text-[11px] font-semibold" style="color: var(--wg-open);">{{ $message }}</p> @enderror
+                    @error('skillsInput') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="wg-inset p-4 flex items-center justify-between gap-4">
                     <div>
                         <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
-                            Jadikan Siaga Cadangan (Standby Luar Jam Kerja)
+                            Siaga cadangan di luar jam kerja (Standby)
                         </div>
-                        <div class="mt-0.5 text-[11px]" style="color: var(--wg-text-secondary);">
-                            Shift standar workspace {{ $workspace->work_start }} - {{ $workspace->work_end }} WIB | Matikan jika khusus jam kerja normal
+                        <div class="mt-0.5 text-[12px]" style="color: var(--wg-text-secondary);">
+                            Jam kerja standar {{ $workspace->work_start }} - {{ $workspace->work_end }} WIB. Matikan jika hanya bertugas pada shift normal.
                         </div>
                     </div>
                     <button
                         type="button"
                         wire:click="$toggle('isStandby')"
-                        class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                        class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full"
                         style="background-color: {{ $isStandby ? 'var(--wg-closed)' : 'var(--wg-subtle)' }};"
                         aria-pressed="{{ $isStandby ? 'true' : 'false' }}"
+                        aria-label="Aktifkan siaga cadangan luar jam kerja"
                     >
                         <span
                             class="inline-block h-5 w-5 rounded-full bg-white transition-transform"
@@ -159,92 +160,93 @@ Tampilan halaman `/onboarding` sesuai 02c - Onboarding Tim di UIUXWAFGUARD.figcr
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-3 pt-1">
-                    <button type="submit" class="wg-btn-secondary flex-1 py-3">
-                        + Tambahkan Anggota ke Tim
+                    <button type="submit" class="wg-btn-secondary flex-1 py-2.5" wire:loading.attr="disabled">
+                        <span wire:loading.remove wire:target="addMember">+ Tambahkan Anggota ke Tim</span>
+                        <span wire:loading wire:target="addMember">Menambahkan...</span>
                     </button>
-                    <button type="button" wire:click="finishOnboarding" class="wg-btn-primary flex-1 py-3">
-                        Simpan Tim &amp; Buka Control Room &gt;
+                    <button type="button" wire:click="finishOnboarding" class="wg-btn-primary flex-1 py-2.5">
+                        Simpan Tim &amp; Buka Control Room
                     </button>
                 </div>
             </form>
-        </div>
+        </section>
 
-        {{-- Right Column: Checklist Anggota & Portal Link --}}
+        {{-- Kolom Kanan: Daftar Anggota & Tautan Portal --}}
         <div class="space-y-5 lg:col-span-5">
-            <div class="wg-panel p-6 space-y-4">
+            <section class="wg-panel p-6 space-y-4">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                        Anggota Terdaftar di Workspace Ini
+                        Anggota Terdaftar
                     </h2>
-                    <span class="text-[11px] font-semibold" style="color: {{ $members->count() >= 2 ? 'var(--wg-closed)' : 'var(--wg-amber)' }};">
-                        {{ $members->count() }} Aktif {{ $members->count() < 2 ? '| Tambah >= 1 lagi' : '| Siap Routing' }}
+                    <span class="text-[12px] font-semibold tabular-nums" style="color: {{ $members->count() >= 2 ? 'var(--wg-closed)' : 'var(--wg-amber)' }};">
+                        {{ $members->count() }} aktif {{ $members->count() < 2 ? '(tambah min. 1 lagi)' : '(siap routing)' }}
                     </span>
                 </div>
 
-                <div class="space-y-2.5">
+                <div class="divide-y rounded-lg border overflow-hidden" style="border-color: var(--wg-border);">
                     @foreach($members as $member)
                         <div
-                            class="rounded-xl p-3.5 flex items-center justify-between gap-3"
-                            style="background-color: {{ $member->user_id === auth()->id() ? 'var(--wg-brand-soft)' : 'var(--wg-canvas)' }}; border: 1px solid var(--wg-border);"
+                            class="p-3.5 flex items-center justify-between gap-3"
+                            style="background-color: {{ $member->user_id === auth()->id() ? 'var(--wg-brand-soft)' : 'var(--wg-surface)' }}; border-color: var(--wg-border);"
                         >
                             <div class="min-w-0">
                                 <div class="text-[13px] font-semibold truncate" style="color: var(--wg-text-primary);">
                                     {{ $member->name }}
                                     @if($member->user_id === auth()->id())
-                                        <span class="text-[11px] font-normal">(Anda)</span>
+                                        <span class="text-[12px] font-normal" style="color: var(--wg-text-secondary);">(Anda)</span>
                                     @endif
                                 </div>
-                                <div class="text-[11px] truncate" style="color: var(--wg-text-secondary);">
-                                    {{ $member->department?->value }} | {{ implode(', ', $member->skills ?? []) }}
+                                <div class="text-[12px] truncate" style="color: var(--wg-text-secondary);">
+                                    {{ $member->department?->value }} · {{ implode(', ', $member->skills ?? []) }}
                                     @if($member->user)
-                                        | {{ $member->user->email }}
+                                        · {{ $member->user->email }}
                                     @endif
                                 </div>
                             </div>
                             <span
-                                class="shrink-0 rounded px-2.5 py-1 text-[11px] font-semibold"
-                                style="background-color: var(--wg-surface); color: {{ $member->is_standby ? 'var(--wg-closed)' : 'var(--wg-brand-soft-text)' }};"
+                                class="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                                style="background-color: var(--wg-canvas); color: {{ $member->is_standby ? 'var(--wg-closed)' : 'var(--wg-brand-soft-text)' }}; border: 1px solid var(--wg-border);"
                             >
-                                {{ $member->user_id === auth()->id() ? 'Owner Aktif' : ($member->is_standby ? 'Standby' : 'Aktif') }}
+                                {{ $member->user_id === auth()->id() ? 'Owner' : ($member->is_standby ? 'Standby' : 'Aktif') }}
                             </span>
                         </div>
                     @endforeach
                 </div>
 
                 @if($members->count() < 2)
-                    <div class="wg-inset p-3.5 text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                        Belum ada dummy data di workspace ini. Tambahkan minimal 1 staf teknis/operasional agar Jev AI dan Circuit Breaker langsung aktif membagi beban kerja.
-                    </div>
+                    <p class="text-[12px] leading-relaxed" style="color: var(--wg-text-secondary);">
+                        Tambahkan minimal satu anggota teknis atau operasional agar Jev AI dan Circuit Breaker dapat membagi beban kerja secara otomatis.
+                    </p>
                 @endif
-            </div>
+            </section>
 
-            <div class="wg-panel p-6 space-y-3" x-data="{ copied: false }">
+            <section class="wg-panel p-6 space-y-3" x-data="{ copied: false }">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                        Tautan Portal Pelaporan Perusahaan
+                        Tautan Portal Pelaporan
                     </h2>
-                    <span class="text-[11px] font-semibold" style="color: var(--wg-closed);">Otomatis Dibuat</span>
+                    <span class="text-[11px] font-semibold" style="color: var(--wg-closed);">Siap dibagikan</span>
                 </div>
 
-                <div class="wg-inset px-4 py-3 flex items-center justify-between gap-3">
-                    <span class="font-mono text-[13px] font-semibold truncate" style="color: var(--wg-text-primary);">
+                <div class="wg-inset px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span class="font-mono text-[12px] font-medium truncate" style="color: var(--wg-text-primary);">
                         {{ $portalUrl }}
                     </span>
                     <button
                         type="button"
                         @click="navigator.clipboard?.writeText('{{ $portalUrl }}'); copied = true; setTimeout(() => copied = false, 2000)"
-                        class="text-[11px] font-semibold shrink-0 cursor-pointer"
+                        class="text-[12px] font-semibold shrink-0 px-2 py-1 rounded-md hover:opacity-80"
                         style="color: var(--wg-brand-soft-text);"
                     >
-                        <span x-show="!copied">Salin Link</span>
-                        <span x-show="copied" x-cloak style="color: var(--wg-closed);">Tersalin!</span>
+                        <span x-show="!copied">Salin link</span>
+                        <span x-show="copied" x-cloak style="color: var(--wg-closed);">Tersalin</span>
                     </button>
                 </div>
 
-                <p class="text-[11px]" style="color: var(--wg-text-secondary);">
-                    Bagikan ke pelanggan atau divisi internal setelah daftar anggota tim siap.
+                <p class="text-[12px]" style="color: var(--wg-text-secondary);">
+                    Bagikan tautan ini ke pelanggan atau divisi internal setelah daftar anggota tim selesai diatur.
                 </p>
-            </div>
+            </section>
         </div>
     </div>
 </div>

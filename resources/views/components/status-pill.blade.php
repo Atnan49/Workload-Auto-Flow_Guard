@@ -33,7 +33,7 @@ Blade Component: <x-status-pill :status="..." />
         'CS_TRIAGE' => ['var(--wg-amber-bg)', 'var(--wg-amber)', 'TRIAGE CS'],
         'INTAKE' => ['var(--wg-subtle)', 'var(--wg-text-secondary)', 'DITERIMA'],
         'BUG', 'REVISION', 'COMPLAINT', 'REQUEST' => ['var(--wg-subtle)', 'var(--wg-text-secondary)', $key],
-        default => ['var(--wg-subtle)', 'var(--wg-text-secondary)', $raw !== '' ? $raw : '—'],
+        default => ['var(--wg-subtle)', 'var(--wg-text-secondary)', $raw !== '' ? $raw : '-'],
     };
 @endphp
 
