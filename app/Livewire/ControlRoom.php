@@ -29,7 +29,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Control Room Operasional — WafGuard')]
+#[Title('Control Room Operasional - WafGuard')]
 class ControlRoom extends Component
 {
     use HandlesWafGuardEngine;
@@ -194,8 +194,9 @@ class ControlRoom extends Component
         $jevLiveCount = DecisionLog::where('workspace_id', $workspace->id)
             ->where('decision_source', DecisionSource::JEV->value)
             ->count();
-        $allLogsCount = max(1, DecisionLog::where('workspace_id', $workspace->id)->count());
-        $stabilityPct = number_format(min(99.9, 92.0 + ($jevLiveCount / $allLogsCount) * 7.4), 1);
+        $allLogsCount = DecisionLog::where('workspace_id', $workspace->id)->count();
+        $jevCoveragePct = $allLogsCount > 0 ? (int) round(($jevLiveCount / $allLogsCount) * 100) : null;
+        $unavailableCount = $allMembers->filter(fn (Member $m) => ! $m->isAvailable())->count();
 
         $effectiveNow = $this->effectiveNowFor($workspace);
         $isWithinWorkHours = $this->isWithinWorkHoursFor($workspace, $effectiveNow);
@@ -209,12 +210,15 @@ class ControlRoom extends Component
             'digestTickets' => $digestTickets,
             'escalatedTickets' => $escalatedTickets,
             'healthyCount' => $healthyCount,
+            'unavailableCount' => $unavailableCount,
             'totalMembers' => $totalMembers,
             'totalTickets' => $totalTickets,
             'activeTicketsCount' => $activeTicketsCount,
             'resolvedTicketsCount' => $resolvedTicketsCount,
             'filteredByJevCount' => $filteredByJevCount,
-            'stabilityPct' => $stabilityPct,
+            'jevLiveCount' => $jevLiveCount,
+            'allLogsCount' => $allLogsCount,
+            'jevCoveragePct' => $jevCoveragePct,
             'effectiveNow' => $effectiveNow,
             'isWithinWorkHours' => $isWithinWorkHours,
             'canLeadAction' => $canLeadAction,
