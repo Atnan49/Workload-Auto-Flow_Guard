@@ -31,7 +31,7 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                     @foreach([
                         'rules' => 'Aturan Beban & Jev AI',
                         'members' => 'Anggota & Skill Divisi',
-                        'webhook' => 'Webhook & Keamanan HMAC',
+                        'webhook' => 'Portal & Webhook Integrasi',
                     ] as $key => $label)
                         <button
                             type="button"
@@ -86,19 +86,19 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
                             <label for="set-work-start" class="wg-label">Jam mulai kerja (WIB)</label>
-                            <input id="set-work-start" type="text" wire:model="workStart" class="wg-input font-mono tabular-nums" placeholder="09:00">
+                            <input id="set-work-start" type="time" wire:model="workStart" class="wg-input font-mono tabular-nums" required>
                             @error('workStart') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                         </div>
 
                         <div>
                             <label for="set-work-end" class="wg-label">Jam selesai kerja (WIB)</label>
-                            <input id="set-work-end" type="text" wire:model="workEnd" class="wg-input font-mono tabular-nums" placeholder="18:00">
+                            <input id="set-work-end" type="time" wire:model="workEnd" class="wg-input font-mono tabular-nums" required>
                             @error('workEnd') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                         </div>
 
                         <div>
                             <label for="set-cooldown" class="wg-label">Durasi cooldown (menit)</label>
-                            <input id="set-cooldown" type="number" wire:model="cooldownMinutes" class="wg-input font-mono tabular-nums">
+                            <input id="set-cooldown" type="number" wire:model="cooldownMinutes" min="5" max="180" class="wg-input font-mono tabular-nums">
                             @error('cooldownMinutes') <p class="mt-1.5 text-[12px] font-medium" style="color: var(--wg-open);">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -165,6 +165,10 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
 
                 <div class="divide-y rounded-xl border overflow-hidden" style="border-color: var(--wg-border);">
                     @foreach($members as $member)
+                        @php
+                            $availability = $member->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE;
+                            $isUnavailable = ! $member->isAvailable();
+                        @endphp
                         <div class="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" style="background-color: var(--wg-surface); border-color: var(--wg-border);">
                             <div class="min-w-0 space-y-1">
                                 <div class="flex items-center gap-2 flex-wrap">
@@ -172,6 +176,14 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                                         {{ $member->name }} · {{ $member->role_title }} ({{ $member->department?->value }})
                                     </span>
                                     <x-circuit-badge :state="$member->circuit_state" />
+                                    @if($isUnavailable)
+                                        <span
+                                            class="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                                            style="background-color: {{ $availability === \App\Enums\MemberAvailability::SICK ? 'var(--wg-open-bg)' : 'var(--wg-amber-bg)' }}; color: {{ $availability === \App\Enums\MemberAvailability::SICK ? 'var(--wg-open)' : 'var(--wg-amber)' }};"
+                                        >
+                                            {{ $availability->label() }}
+                                        </span>
+                                    @endif
                                     @if($member->user)
                                         <span class="rounded-md px-2 py-0.5 text-[11px] font-medium" style="background-color: var(--wg-brand-soft); color: var(--wg-brand-soft-text);">
                                             {{ $member->user->email }} ({{ $member->user->role?->value }})
@@ -180,10 +192,23 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                                 </div>
                                 <div class="text-[12px] tabular-nums" style="color: var(--wg-text-secondary);">
                                     Skill: {{ implode(', ', $member->skills ?? []) }} · Beban {{ $member->active_load_pct }}%
+                                    @if($isUnavailable && $member->availability_note)
+                                        · Catatan: {{ $member->availability_note }}
+                                    @endif
                                 </div>
                             </div>
 
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                @if($isUnavailable)
+                                    <button
+                                        type="button"
+                                        wire:click="resetMemberAvailability({{ $member->id }})"
+                                        class="min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                                        style="background-color: var(--wg-closed-bg); color: var(--wg-closed); border: 1px solid color-mix(in srgb, var(--wg-closed) 25%, transparent);"
+                                    >
+                                        Pulihkan Aktif
+                                    </button>
+                                @endif
                                 <button
                                     type="button"
                                     wire:click="toggleStandby({{ $member->id }})"
@@ -197,7 +222,12 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                                     Edit / Akun
                                 </button>
                                 @if($members->count() > 1)
-                                    <button type="button" wire:click="deleteMember({{ $member->id }})" class="wg-btn-danger !min-h-[34px] !py-1 !px-2.5 !text-[11px]">
+                                    <button
+                                        type="button"
+                                        wire:click="deleteMember({{ $member->id }})"
+                                        wire:confirm="Hapus anggota {{ $member->name }} dari workspace ini?"
+                                        class="wg-btn-danger !min-h-[34px] !py-1 !px-2.5 !text-[11px]"
+                                    >
                                         Hapus
                                     </button>
                                 @endif
@@ -207,83 +237,140 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                 </div>
             </section>
 
-            {{-- Panel 3: Webhook Integrasi Eksternal & HMAC-SHA256 --}}
+            {{-- Panel 3: Portal Pelaporan & Webhook Integrasi Eksternal --}}
             <section
                 id="settings-webhook"
-                class="wg-panel p-6 space-y-4 scroll-mt-20"
+                class="wg-panel p-6 space-y-5 scroll-mt-20"
                 @if($activeSection === 'webhook') style="border-color: var(--wg-brand);" @endif
-                x-data="{ copiedUrl: false, copiedSecret: false, copiedJson: false, showJson: false }"
+                x-data="{ copiedPortal: false, copiedUrl: false, copiedSecret: false, copiedCurl: false, showIntegration: false }"
             >
                 <div class="space-y-0.5">
                     <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                        Webhook Integrasi Eksternal &amp; HMAC-SHA256
+                        Portal Pelaporan &amp; Webhook Integrasi
                     </h2>
                     <p class="text-[12px]" style="color: var(--wg-text-secondary);">
-                        Kirim laporan langsung dari sistem atau website perusahaan Anda ke antrean Jev AI dengan header secret.
+                        Bagikan halaman pelaporan publik di website perusahaan atau kirim tiket otomatis lewat API Webhook.
                     </p>
                 </div>
 
-                <div class="wg-inset px-4 py-3.5 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="font-mono text-[12px] font-semibold truncate" style="color: var(--wg-text-primary);">
-                            POST {{ $webhookUrl }}
-                        </span>
-                        <button
-                            type="button"
-                            @click="navigator.clipboard?.writeText('{{ $webhookUrl }}'); copiedUrl = true; setTimeout(() => copiedUrl = false, 2000)"
-                            class="text-[12px] font-semibold shrink-0 hover:underline"
-                            style="color: var(--wg-brand-soft-text);"
-                        >
-                            <span x-show="!copiedUrl">Salin URL</span>
-                            <span x-show="copiedUrl" x-cloak style="color: var(--wg-closed);">Tersalin</span>
-                        </button>
+                {{-- Tautan Portal Pelaporan Publik --}}
+                <div class="space-y-1.5">
+                    <div class="text-[12px] font-semibold" style="color: var(--wg-text-secondary);">
+                        Tautan portal pelaporan publik (untuk tombol "Lapor" di website Anda)
                     </div>
-
-                    <div class="flex flex-wrap items-center gap-3 shrink-0">
-                        <span class="font-mono text-[11px]" style="color: var(--wg-text-secondary);">
-                            X-WafGuard-Secret: {{ $maskedSecret }}
+                    <div class="wg-inset px-4 py-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <span class="font-mono text-[12px] font-semibold truncate" style="color: var(--wg-text-primary);">
+                            {{ $portalUrl }}
                         </span>
-                        <button
-                            type="button"
-                            @click="navigator.clipboard?.writeText('{{ $workspace->webhook_secret }}'); copiedSecret = true; setTimeout(() => copiedSecret = false, 2000)"
-                            class="text-[12px] font-semibold hover:underline"
-                            style="color: var(--wg-brand-soft-text);"
-                        >
-                            <span x-show="!copiedSecret">Salin</span>
-                            <span x-show="copiedSecret" x-cloak style="color: var(--wg-closed);">Tersalin</span>
-                        </button>
-                        <button type="button" wire:click="rotateWebhookSecret" class="text-[12px] font-semibold hover:underline" style="color: var(--wg-amber);">
-                            Putar Secret
-                        </button>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <button
+                                type="button"
+                                @click="navigator.clipboard?.writeText('{{ $portalUrl }}'); copiedPortal = true; setTimeout(() => copiedPortal = false, 2000)"
+                                class="text-[12px] font-semibold hover:underline"
+                                style="color: var(--wg-brand-soft-text);"
+                            >
+                                <span x-show="!copiedPortal">Salin Link Portal</span>
+                                <span x-show="copiedPortal" x-cloak style="color: var(--wg-closed);">Tersalin</span>
+                            </button>
+                            <a
+                                href="{{ $portalUrl }}"
+                                wire:navigate
+                                class="text-[12px] font-semibold hover:underline"
+                                style="color: var(--wg-text-primary);"
+                            >
+                                Buka Portal
+                            </a>
+                        </div>
                     </div>
                 </div>
 
-                <div x-show="showJson" x-collapse x-cloak class="space-y-1.5">
-                    <div class="flex items-center justify-between">
+                {{-- Endpoint & Secret Webhook --}}
+                <div class="space-y-2">
+                    <div class="text-[12px] font-semibold" style="color: var(--wg-text-secondary);">
+                        Endpoint webhook &amp; header autentikasi (HMAC / Secret)
+                    </div>
+                    <div class="wg-inset px-4 py-3.5 space-y-3">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <span class="font-mono text-[12px] font-semibold truncate" style="color: var(--wg-text-primary);">
+                                POST {{ $webhookUrl }}
+                            </span>
+                            <button
+                                type="button"
+                                @click="navigator.clipboard?.writeText('{{ $webhookUrl }}'); copiedUrl = true; setTimeout(() => copiedUrl = false, 2000)"
+                                class="text-[12px] font-semibold shrink-0 hover:underline self-start sm:self-auto"
+                                style="color: var(--wg-brand-soft-text);"
+                            >
+                                <span x-show="!copiedUrl">Salin URL</span>
+                                <span x-show="copiedUrl" x-cloak style="color: var(--wg-closed);">Tersalin</span>
+                            </button>
+                        </div>
+
+                        <div class="pt-2.5 border-t flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" style="border-color: var(--wg-border);">
+                            <span class="font-mono text-[11px] break-all" style="color: var(--wg-text-secondary);">
+                                X-WafGuard-Secret: <strong style="color: var(--wg-text-primary);">{{ $revealedSecret ?? $maskedSecret }}</strong>
+                            </span>
+                            <div class="flex flex-wrap items-center gap-3 shrink-0">
+                                @if($revealedSecret)
+                                    <button
+                                        type="button"
+                                        @click="navigator.clipboard?.writeText(@js($revealedSecret)); copiedSecret = true; setTimeout(() => copiedSecret = false, 2000)"
+                                        class="text-[12px] font-semibold hover:underline"
+                                        style="color: var(--wg-brand-soft-text);"
+                                    >
+                                        <span x-show="!copiedSecret">Salin Secret</span>
+                                        <span x-show="copiedSecret" x-cloak style="color: var(--wg-closed);">Tersalin</span>
+                                    </button>
+                                    <button type="button" wire:click="hideWebhookSecret" class="text-[12px] font-semibold hover:underline" style="color: var(--wg-text-secondary);">
+                                        Sembunyikan
+                                    </button>
+                                @else
+                                    <button type="button" wire:click="revealWebhookSecret" class="text-[12px] font-semibold hover:underline" style="color: var(--wg-brand-soft-text);">
+                                        Tampilkan Secret
+                                    </button>
+                                @endif
+                                <button
+                                    type="button"
+                                    wire:click="rotateWebhookSecret"
+                                    wire:confirm="Putar secret webhook? Integrasi lama dengan secret sebelumnya akan berhenti bekerja sampai diperbarui."
+                                    class="text-[12px] font-semibold hover:underline"
+                                    style="color: var(--wg-amber);"
+                                >
+                                    Putar Secret
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div x-show="showIntegration" x-collapse x-cloak class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
                         <span class="text-[12px] font-semibold" style="color: var(--wg-text-secondary);">
-                            Contoh payload JSON
+                            Contoh integrasi cURL (ganti &lt;SECRET_ANDA&gt; dengan secret di atas)
                         </span>
                         <button
                             type="button"
-                            @click="navigator.clipboard?.writeText($refs.samplePayload.innerText); copiedJson = true; setTimeout(() => copiedJson = false, 2000)"
-                            class="text-[12px] font-semibold hover:underline"
+                            @click="navigator.clipboard?.writeText($refs.sampleCurl.innerText); copiedCurl = true; setTimeout(() => copiedCurl = false, 2000)"
+                            class="text-[12px] font-semibold hover:underline shrink-0"
                             style="color: var(--wg-brand-soft-text);"
                         >
-                            <span x-show="!copiedJson">Salin JSON</span>
-                            <span x-show="copiedJson" x-cloak style="color: var(--wg-closed);">Tersalin</span>
+                            <span x-show="!copiedCurl">Salin cURL</span>
+                            <span x-show="copiedCurl" x-cloak style="color: var(--wg-closed);">Tersalin</span>
                         </button>
                     </div>
-                    <pre x-ref="samplePayload" class="wg-inset p-3.5 text-xs font-mono overflow-x-auto" style="color: var(--wg-text-primary);">{
-  "ticket_type": "incident",
-  "title": "Checkout API 504 Gateway Timeout",
-  "description": "Gagal memproses callback payment gateway.",
-  "reporter_name": "Sentry Alert"
-}</pre>
+                    <pre x-ref="sampleCurl" class="wg-inset p-3.5 text-xs font-mono overflow-x-auto" style="color: var(--wg-text-primary);">curl -X POST "{{ $webhookUrl }}" \
+  -H "Content-Type: application/json" \
+  -H "X-WafGuard-Secret: &lt;SECRET_ANDA&gt;" \
+  -d '{
+    "ticket_type": "incident",
+    "title": "Checkout API 504 Gateway Timeout",
+    "description": "Gagal memproses callback payment gateway.",
+    "reporter_name": "Sentry Alert"
+  }'</pre>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-end gap-2">
-                    <button type="button" @click="showJson = !showJson" class="wg-btn-secondary !min-h-[36px] !py-1.5 !px-3.5 !text-xs">
-                        <span x-text="showJson ? 'Tutup Contoh JSON' : 'Lihat Contoh JSON'">Lihat Contoh JSON</span>
+                    <button type="button" @click="showIntegration = !showIntegration" class="wg-btn-secondary !min-h-[36px] !py-1.5 !px-3.5 !text-xs">
+                        <span x-text="showIntegration ? 'Tutup Contoh cURL' : 'Lihat Contoh Integrasi'">Lihat Contoh Integrasi</span>
                     </button>
                     <button
                         type="button"
