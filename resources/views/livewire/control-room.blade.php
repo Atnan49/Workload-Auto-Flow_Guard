@@ -289,12 +289,20 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
 
         {{-- Kolom Kanan: Alur Keputusan Jev AI --}}
         <section class="space-y-4 lg:col-span-5">
-            <div class="flex items-center justify-between gap-2">
-                <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
-                    Alur Keputusan Jev AI
-                </h2>
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <x-jev-buddy-3d :compact="true" />
+                    <div>
+                        <h2 class="text-base font-semibold" style="color: var(--wg-text-primary);">
+                            Alur Keputusan Jev AI
+                        </h2>
+                        <p class="text-[11px]" style="color: var(--wg-text-secondary);">
+                            Klik Jev untuk menyapa
+                        </p>
+                    </div>
+                </div>
                 @if($canLeadAction)
-                    <a href="{{ route('audit') }}" wire:navigate class="text-[12px] font-semibold hover:underline" style="color: var(--wg-brand-soft-text);">
+                    <a href="{{ route('audit') }}" wire:navigate class="text-[12px] font-semibold hover:underline shrink-0" style="color: var(--wg-brand-soft-text);">
                         Lihat Audit Lengkap
                     </a>
                 @endif

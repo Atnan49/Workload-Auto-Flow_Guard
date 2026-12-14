@@ -7,6 +7,7 @@ namespace App\Services;
 use App\DTOs\JevEvaluationResult;
 use App\Enums\DecisionSource;
 use App\Enums\Department;
+use App\Enums\MemberAvailability;
 use App\Models\Member;
 use App\Models\Ticket;
 use App\Models\Workspace;
@@ -94,7 +95,7 @@ class JevDecisionService
             $skills = implode(', ', $member->skills ?? []);
             $standby = $member->is_standby ? 'standby=yes' : 'standby=no';
             $focus = $member->deep_focus_until?->isFuture() ? 'deep_focus=active' : 'deep_focus=no';
-            $availability = ($member->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE)->value;
+            $availability = ($member->availability_status ?? MemberAvailability::AVAILABLE)->value;
 
             return "- member_{$member->id} ({$member->name}): dept={$member->department->value}, availability={$availability}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
         })->implode("\n");

@@ -41,16 +41,26 @@ class FrontendUiTest extends TestCase
             ->assertSee('Pakai portal kami, atau sambungkan website Anda.')
             ->assertSee('POST /api/webhooks/{slug}/intake')
             ->assertSee('Buka menu navigasi')
+            ->assertSee('data-jev-buddy-3d', false)
             ->assertDontSee('NusaShop')
             ->assertDontSee('WAF-D001')
             ->assertDontSee('Demo Sandbox')
             ->assertDontSee('Masuk Control Room Demo')
             ->assertDontSee('WafGuard Ops');
 
-        $this->get('/register')->assertStatus(200)->assertSee('Buat Akun & Workspace Tim');
+        $this->get('/register')
+            ->assertStatus(200)
+            ->assertSee('Buat Akun & Workspace Tim')
+            ->assertSee('Sudah punya akun workspace?')
+            ->assertSee('Masuk ke Akun')
+            ->assertDontSee('Masuk ke Akun Terdaftar');
+
         $this->get('/login')
             ->assertStatus(200)
             ->assertSee('Masuk ke Akun Terdaftar')
+            ->assertSee('Belum punya workspace tim?')
+            ->assertSee('Daftar Akun & Workspace')
+            ->assertDontSee('Buat Akun & Workspace Tim')
             ->assertDontSee('Akun Simulasi NusaShop')
             ->assertDontSee('Demo Sandbox');
     }

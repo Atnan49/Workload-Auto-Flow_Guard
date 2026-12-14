@@ -8,6 +8,7 @@ use App\DTOs\JevEvaluationResult;
 use App\Enums\CircuitState;
 use App\Enums\DecisionSource;
 use App\Enums\Department;
+use App\Enums\MemberAvailability;
 use App\Enums\TicketType;
 use App\Models\Member;
 use App\Models\Ticket;
@@ -115,7 +116,7 @@ class DeterministicFallbackEvaluator
                 'department' => $member->department->value,
                 'active_load_pct' => $member->active_load_pct,
                 'circuit_state' => $member->circuit_state->value,
-                'availability_status' => ($member->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE)->value,
+                'availability_status' => ($member->availability_status ?? MemberAvailability::AVAILABLE)->value,
                 'is_standby' => $member->is_standby,
             ])->values()->all(),
         ];

@@ -52,7 +52,7 @@ trait HandlesWorkspaceAuth
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'same:passwordConfirmation'],
         ], [
-            'email.unique' => 'Email kerja sudah terdaftar. Silakan masuk di panel kanan.',
+            'email.unique' => 'Email kerja sudah terdaftar. Silakan masuk melalui halaman Login.',
             'password.same' => 'Konfirmasi kata sandi tidak cocok.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
         ]);

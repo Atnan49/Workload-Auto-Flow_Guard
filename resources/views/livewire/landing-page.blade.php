@@ -60,15 +60,9 @@ Tampilan halaman `/` mengikuti frame FigCraft `02d - Landing Minimalist (/)` —
                 </div>
             </div>
 
-            {{-- Hero Cute Blue Buddy --}}
+            {{-- Hero Cute Blue Buddy (Three.js 3D Interactive) --}}
             <div class="flex justify-center lg:col-span-6 lg:justify-end">
-                <img
-                    src="{{ asset('images/jev-buddy.svg') }}"
-                    alt="Ilustrasi Jev AI Guardian"
-                    class="h-auto w-full max-w-[320px] sm:max-w-[420px] lg:max-w-[480px] select-none"
-                    width="480"
-                    height="420"
-                >
+                <x-jev-buddy-3d />
             </div>
         </div>
     </section>

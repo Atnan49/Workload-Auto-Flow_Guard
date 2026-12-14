@@ -7,6 +7,7 @@ namespace App\Services;
 use App\DTOs\JevEvaluationResult;
 use App\Enums\CircuitState;
 use App\Enums\DecisionAction;
+use App\Enums\DecisionSource;
 use App\Enums\TicketStatus;
 use App\Models\DecisionLog;
 use App\Models\Member;
@@ -118,7 +119,7 @@ class CircuitBreakerEngine
             TicketEvent::create([
                 'ticket_id' => $ticket->id,
                 'actor_type' => 'system',
-                'actor_name' => $eval->source === \App\Enums\DecisionSource::JEV ? 'Jev System One' : 'Jev Gatekeeper (Fallback)',
+                'actor_name' => $eval->source === DecisionSource::JEV ? 'Jev System One' : 'Jev Gatekeeper (Fallback)',
                 'event_type' => 'routed_'.$action->value,
                 'metadata' => ['status' => $newStatus->value, 'member_id' => $targetMember?->id],
                 'created_at' => now(),
@@ -173,7 +174,7 @@ class CircuitBreakerEngine
             return DecisionLog::create([
                 'workspace_id' => $workspace->id,
                 'ticket_id' => $ticket->id,
-                'decision_source' => \App\Enums\DecisionSource::FALLBACK,
+                'decision_source' => DecisionSource::FALLBACK,
                 'action' => DecisionAction::ALLOW,
                 'target_member_id' => $targetMember->id,
                 'protected_member_id' => $previousMember?->id,

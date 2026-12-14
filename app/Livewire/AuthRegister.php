@@ -30,8 +30,6 @@ class AuthRegister extends Component
 
     public function render(): View
     {
-        return view('livewire.auth-login', [
-            'primaryMode' => 'register',
-        ]);
+        return view('livewire.auth-register');
     }
 }
