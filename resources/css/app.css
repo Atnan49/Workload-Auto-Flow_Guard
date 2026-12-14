@@ -84,6 +84,20 @@ html.dark {
     --wg-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
+[x-cloak] {
+    display: none !important;
+}
+
+[data-pw-toggle][data-pw-shown='false'] [data-pw-icon='hide'],
+[data-pw-toggle][data-pw-shown='true'] [data-pw-icon='show'] {
+    display: none !important;
+}
+
+button[aria-label='Buka menu navigasi'][aria-expanded='false'] path[data-menu-icon='close'],
+button[aria-label='Buka menu navigasi'][aria-expanded='true'] path[data-menu-icon='open'] {
+    display: none !important;
+}
+
 @layer base {
     html {
         scrollbar-gutter: stable;

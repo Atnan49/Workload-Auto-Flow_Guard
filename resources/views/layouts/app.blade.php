@@ -221,14 +221,15 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         <button
                             type="button"
                             @click="mobileMenuOpen = !mobileMenuOpen"
+                            aria-expanded="false"
                             :aria-expanded="mobileMenuOpen.toString()"
                             class="md:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer"
                             style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
                             aria-label="Buka menu navigasi"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                                <path x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                <path data-menu-icon="open" x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                <path data-menu-icon="close" x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </button>
                     @elseif($isAuthPage)
@@ -246,14 +247,15 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                         <button
                             type="button"
                             @click="mobileMenuOpen = !mobileMenuOpen"
+                            aria-expanded="false"
                             :aria-expanded="mobileMenuOpen.toString()"
                             class="sm:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg"
                             style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
                             aria-label="Buka menu navigasi"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                                <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                                <path x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                <path data-menu-icon="open" x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                <path data-menu-icon="close" x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </button>
                     @elseif($isPortal)
@@ -407,14 +409,15 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
                             <button
                                 type="button"
                                 @click="mobileMenuOpen = !mobileMenuOpen"
+                                aria-expanded="false"
                                 :aria-expanded="mobileMenuOpen.toString()"
                                 class="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg"
                                 style="background-color: var(--wg-subtle); color: var(--wg-text-primary);"
                                 aria-label="Buka menu navigasi"
                             >
                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                                    <path x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                    <path data-menu-icon="open" x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                    <path data-menu-icon="close" x-show="mobileMenuOpen" x-cloak stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                                 </svg>
                             </button>
                         @endif
@@ -588,6 +591,23 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
             </nav>
         @endif
 
+        <script>
+            if (!window.__wgPwToggleBound) {
+                window.__wgPwToggleBound = true;
+                document.addEventListener('click', function (event) {
+                    var btn = event.target && event.target.closest ? event.target.closest('[data-pw-toggle]') : null;
+                    if (!btn) return;
+                    var targetId = btn.getAttribute('data-pw-target');
+                    var input = targetId ? document.getElementById(targetId) : null;
+                    if (!input) return;
+                    var nextShown = input.type === 'password';
+                    input.type = nextShown ? 'text' : 'password';
+                    btn.setAttribute('data-pw-shown', nextShown ? 'true' : 'false');
+                    btn.setAttribute('aria-pressed', nextShown ? 'true' : 'false');
+                    btn.setAttribute('aria-label', nextShown ? 'Sembunyikan kata sandi' : 'Lihat kata sandi');
+                });
+            }
+        </script>
         @livewireScripts
     </body>
 </html>

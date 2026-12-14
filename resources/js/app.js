@@ -1,11 +1,17 @@
 // WafGuard UI helpers (Alpine + theme persistence)
 window.wafguardTheme = {
     get() {
-        return localStorage.getItem('wafguard_theme') || 'daylight';
+        try {
+            return localStorage.getItem('wafguard_theme') || 'daylight';
+        } catch (e) {
+            return 'daylight';
+        }
     },
     set(mode) {
         const next = mode === 'night' ? 'night' : 'daylight';
-        localStorage.setItem('wafguard_theme', next);
+        try {
+            localStorage.setItem('wafguard_theme', next);
+        } catch (e) {}
         document.documentElement.classList.toggle('dark', next === 'night');
         window.dispatchEvent(new CustomEvent('wafguard-theme-changed', { detail: next }));
         return next;

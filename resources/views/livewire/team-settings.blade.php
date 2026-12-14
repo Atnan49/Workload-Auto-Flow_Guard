@@ -460,7 +460,7 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                                     </select>
                                 </div>
                             </div>
-                            <div x-data="{ show: false }">
+                            <div>
                                 <label for="m-user-pass" class="wg-label">
                                     Kata sandi {{ $editingMemberId ? '(kosongkan jika tidak diubah)' : '' }}
                                 </label>
@@ -468,25 +468,25 @@ Catatan keamanan: jangan pernah mencetak JEV_API_KEY mentah ke HTML.
                                     <input
                                         id="m-user-pass"
                                         type="password"
-                                        :type="show ? 'text' : 'password'"
                                         wire:model="userPassword"
                                         placeholder="Minimal 8 karakter"
                                         class="wg-input pr-11"
                                     >
                                     <button
                                         type="button"
-                                        @click="show = !show"
+                                        data-pw-toggle
+                                        data-pw-target="m-user-pass"
+                                        data-pw-shown="false"
+                                        aria-pressed="false"
                                         aria-label="Lihat kata sandi"
-                                        :aria-pressed="show.toString()"
-                                        :aria-label="show ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'"
-                                        class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:opacity-80"
+                                        class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:opacity-80 cursor-pointer"
                                         style="color: var(--wg-text-secondary);"
                                     >
-                                        <svg x-show="!show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <svg data-pw-icon="show" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
                                             <circle cx="12" cy="12" r="3" />
                                         </svg>
-                                        <svg x-show="show" x-cloak class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <svg data-pw-icon="hide" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 0 0 4.24 4.24M9.88 5.09A10.45 10.45 0 0 1 12 4.88c6 0 9.75 7.12 9.75 7.12a18.2 18.2 0 0 1-4.18 5.04M6.61 6.61A18.14 18.14 0 0 0 2.25 12s3.75 6.75 9.75 6.75a10.4 10.4 0 0 0 3.04-.45" />
                                         </svg>
                                     </button>
