@@ -61,15 +61,6 @@ Tampilan halaman `/login` terpisah — fokus untuk pengguna yang sudah terdaftar
             </button>
         </form>
 
-        <div class="rounded-xl p-3.5 space-y-1" style="background-color: var(--wg-brand-soft);">
-            <div class="text-[11px] font-semibold tracking-wide" style="color: var(--wg-brand-soft-text);">
-                PEMETAAN HALAMAN SETELAH MASUK
-            </div>
-            <div class="text-[12px] font-medium" style="color: var(--wg-text-primary);">
-                Lead -&gt; Control Room | CS -&gt; Meja Triage | Anggota -&gt; Workspace Fokus Pribadi
-            </div>
-        </div>
-
         <div class="border-t pt-4 text-center text-[13px]" style="border-color: var(--wg-border); color: var(--wg-text-secondary);">
             Belum punya workspace tim?
             <a
