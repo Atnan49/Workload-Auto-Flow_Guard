@@ -31,7 +31,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Pengaturan Tim & Webhook — WafGuard')]
+#[Title('Pengaturan Tim & Webhook - WafGuard')]
 class TeamSettings extends Component
 {
     use ResolvesWorkspace;

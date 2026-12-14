@@ -28,7 +28,7 @@ use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts::app')]
-#[Title('Audit Aliran Kerja & Digital Wellbeing — WafGuard')]
+#[Title('Audit Aliran Kerja & Digital Wellbeing - WafGuard')]
 class AuditLog extends Component
 {
     use ResolvesWorkspace;

@@ -18,7 +18,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Daftar Workspace Tim — WafGuard')]
+#[Title('Daftar Workspace Tim - WafGuard')]
 class AuthRegister extends Component
 {
     use HandlesWorkspaceAuth;

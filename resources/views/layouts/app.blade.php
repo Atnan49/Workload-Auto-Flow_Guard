@@ -77,7 +77,7 @@ App Shell Layout WafGuard (berdasarkan UIUXWAFGUARD.figcraft):
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ $title ?? 'WafGuard — Human Circuit Breaker & Cognitive Load Balancer' }}</title>
+        <title>{{ $title ?? 'WafGuard - Human Circuit Breaker & Cognitive Load Balancer' }}</title>
 
         <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=1">
         <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}?v=1">

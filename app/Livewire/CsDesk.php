@@ -30,7 +30,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Meja Eskalasi & Triage CS — WafGuard')]
+#[Title('Meja Eskalasi & Triage CS - WafGuard')]
 class CsDesk extends Component
 {
     use HandlesWafGuardEngine;

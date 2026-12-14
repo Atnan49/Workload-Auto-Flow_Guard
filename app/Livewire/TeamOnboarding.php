@@ -26,7 +26,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Onboarding Anggota Tim — WafGuard')]
+#[Title('Onboarding Anggota Tim - WafGuard')]
 class TeamOnboarding extends Component
 {
     use ResolvesWorkspace;

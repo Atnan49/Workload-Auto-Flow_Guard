@@ -29,7 +29,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Workspace Fokus Pribadi — WafGuard')]
+#[Title('Workspace Fokus Pribadi - WafGuard')]
 class FocusWorkspace extends Component
 {
     use HandlesWafGuardEngine;

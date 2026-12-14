@@ -16,7 +16,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('WafGuard — Lindungi Fokus Tim Tanpa Melewatkan Insiden Kritis')]
+#[Title('WafGuard - Lindungi Fokus Tim Tanpa Melewatkan Insiden Kritis')]
 class LandingPage extends Component
 {
     public function render(): View

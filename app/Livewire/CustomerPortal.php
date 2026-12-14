@@ -30,7 +30,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('layouts::app')]
-#[Title('Portal Pelaporan Cerdas — WafGuard')]
+#[Title('Portal Pelaporan Cerdas - WafGuard')]
 class CustomerPortal extends Component
 {
     use HandlesWafGuardEngine;
