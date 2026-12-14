@@ -15,8 +15,18 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
 
         <div class="flex flex-wrap items-center gap-2.5">
             @if($canLeadAction)
+                @if($escalatedTickets->isNotEmpty())
+                    <button
+                        type="button"
+                        wire:click="$set('showDigestDrawer', true)"
+                        class="wg-btn-secondary"
+                        style="border-color: var(--wg-open); color: var(--wg-open);"
+                    >
+                        Eskalasi Lead ({{ $escalatedTickets->count() }})
+                    </button>
+                @endif
                 <button type="button" wire:click="$set('showDigestDrawer', true)" class="wg-btn-secondary">
-                    Rilis Digest ({{ $digestTickets->count() + $escalatedTickets->count() }})
+                    Rilis Digest ({{ $digestTickets->count() }})
                 </button>
             @endif
 
@@ -207,9 +217,20 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                                     Siap menerima tugas baru
                                 @endif
                             </span>
-                            <span class="font-mono text-[11px] font-semibold shrink-0 tabular-nums" style="color: var(--wg-text-secondary);">
-                                {{ $loadPoint }} / 5.0
-                            </span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                @if(! $isUnavailable && $member->assignedTickets->count() > 1)
+                                    <span
+                                        class="rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums"
+                                        style="background-color: var(--wg-amber-bg); color: var(--wg-amber);"
+                                        title="{{ $member->assignedTickets->pluck('tracking_code')->implode(', ') }}"
+                                    >
+                                        +{{ $member->assignedTickets->count() - 1 }} lainnya
+                                    </span>
+                                @endif
+                                <span class="font-mono text-[11px] font-semibold tabular-nums" style="color: var(--wg-text-secondary);">
+                                    {{ $loadPoint }} / 5.0
+                                </span>
+                            </div>
                         </div>
 
                         <div class="flex items-center justify-between gap-2 text-[12px]" style="color: var(--wg-text-secondary);">
@@ -442,7 +463,7 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                             </div>
                             <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">{{ $dig->title }}</div>
                             <div class="text-[12px] tabular-nums" style="color: var(--wg-text-secondary);">
-                                Target rilis: {{ $dig->scheduled_release_at?->format('d M H:i') ?? $workspace->work_start }} WIB
+                                Target rilis: {{ $dig->scheduled_release_at?->copy()->setTimezone($workspace->timezone ?: 'Asia/Jakarta')->format('d M H:i') ?? $workspace->work_start }} WIB
                             </div>
                         </div>
                     @empty
@@ -473,13 +494,25 @@ Tampilan halaman /control-room (ControlRoom, wire:poll.2s) — Editorial Dayligh
                     </button>
                 </div>
 
+                @if($overrideTicket)
+                    <div class="wg-inset p-3 space-y-1">
+                        <div class="flex items-center justify-between gap-2 text-[11px] font-mono" style="color: var(--wg-text-secondary);">
+                            <span class="font-semibold" style="color: var(--wg-text-primary);">{{ $overrideTicket->tracking_code }}</span>
+                            <span>{{ $overrideTicket->assignedMember ? 'Saat ini: '.$overrideTicket->assignedMember->name : $overrideTicket->status->labelPelapor() }}</span>
+                        </div>
+                        <div class="text-[13px] font-semibold" style="color: var(--wg-text-primary);">
+                            {{ $overrideTicket->title }}
+                        </div>
+                    </div>
+                @endif
+
                 <form wire:submit="submitOverride" class="space-y-4">
                     <div>
                         <label for="override-member" class="wg-label">Pilih anggota penerima</label>
                         <select id="override-member" wire:model="overrideMemberId" class="wg-input">
                             @foreach($allMembers as $m)
                                 <option value="{{ $m->id }}" style="background-color: var(--wg-surface); color: var(--wg-text-primary);">
-                                    {{ $m->name }} ({{ $m->department?->value }} - {{ $m->active_load_pct }}% / {{ $m->circuit_state?->value }})
+                                    {{ $m->name }} ({{ $m->department?->value }} - {{ $m->active_load_pct }}% / {{ $m->circuit_state?->value }}{{ ! $m->isAvailable() ? ' · Tidak Tersedia' : '' }})
                                 </option>
                             @endforeach
                         </select>

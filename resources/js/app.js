@@ -1,5 +1,3 @@
-import { initJevBuddy3D } from './jev-buddy-3d';
-
 // WafGuard UI helpers (Alpine + theme persistence)
 window.wafguardTheme = {
     get() {
@@ -18,7 +16,9 @@ function bootJevBuddy() {
     if (!document.querySelector('[data-jev-buddy-3d]')) {
         return;
     }
-    initJevBuddy3D();
+    import('./jev-buddy-3d').then(({ initJevBuddy3D }) => {
+        initJevBuddy3D();
+    });
 }
 
 if (document.readyState === 'loading') {

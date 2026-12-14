@@ -15,12 +15,15 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
 
     @if($activeMember)
         @php
+            $tz = $workspace->timezone ?: 'Asia/Jakarta';
             $primaryTicket = $activeQueue->first();
             $otherTickets = $activeQueue->slice(1);
             $loadPoint = number_format(($activeMember->active_load_pct / 100) * 5, 1);
             $isDeepFocus = $activeMember->deep_focus_until && $activeMember->deep_focus_until->isFuture();
             $isCooldown = $activeMember->cooldown_until && $activeMember->cooldown_until->isFuture();
             $savedMinutes = $activeMember->protected_count * 15;
+            $currentAvailability = $activeMember->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE;
+            $isMemberUnavailable = ! $activeMember->isAvailable();
         @endphp
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
@@ -71,10 +74,12 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
                                 <x-circuit-badge :state="$activeMember->circuit_state" />
                             </div>
                             <p class="text-[13px]" style="color: var(--wg-text-secondary);">
-                                @if($isDeepFocus)
-                                    Deep Focus aktif hingga {{ $activeMember->deep_focus_until->format('H:i') }} WIB · Tugas rutin ditahan ke antrean jeda
+                                @if($isMemberUnavailable)
+                                    {{ $currentAvailability->label() }}{{ $activeMember->availability_note ? ' — '.$activeMember->availability_note : ' · Penugasan baru ditahan Jev' }}
+                                @elseif($isDeepFocus)
+                                    Deep Focus aktif hingga {{ $activeMember->deep_focus_until->copy()->setTimezone($tz)->format('H:i') }} WIB · Tugas rutin ditahan ke antrean jeda
                                 @elseif($isCooldown)
-                                    Fase Cooldown pemulihan aktif hingga {{ $activeMember->cooldown_until->format('H:i') }} WIB
+                                    Fase Cooldown pemulihan aktif hingga {{ $activeMember->cooldown_until->copy()->setTimezone($tz)->format('H:i') }} WIB
                                 @else
                                     Pelindung kapasitas aktif · Tugas rutin otomatis disaring Jev
                                 @endif
@@ -101,7 +106,6 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
                 {{-- Pelaporan Kondisi Kerja Karyawan --}}
                 <form wire:submit="updateAvailability" class="wg-panel p-5 space-y-4">
                     @php
-                        $currentAvailability = $activeMember->availability_status ?? \App\Enums\MemberAvailability::AVAILABLE;
                         $availPillBg = match ($currentAvailability) {
                             \App\Enums\MemberAvailability::SICK => 'var(--wg-open-bg)',
                             \App\Enums\MemberAvailability::UNAVAILABLE => 'var(--wg-amber-bg)',
@@ -178,7 +182,7 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
                                 <x-status-pill :status="$primaryTicket->status" />
                             </div>
                             <span class="font-mono text-[11px] font-medium tabular-nums" style="color: var(--wg-text-secondary);">
-                                Diterima {{ $primaryTicket->created_at?->format('H:i') }} WIB · Bobot {{ $primaryTicket->cognitive_weight }}/5
+                                Diterima {{ $primaryTicket->created_at?->copy()->setTimezone($tz)->format('H:i') }} WIB · Bobot {{ $primaryTicket->cognitive_weight }}/5
                             </span>
                         </div>
 
@@ -254,7 +258,11 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
                             Tidak Ada Tugas Aktif Saat Ini
                         </h2>
                         <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
-                            Kapasitas Anda berada pada kondisi sehat. Tugas baru yang sesuai keahlian akan muncul di sini saat dialokasikan oleh Jev AI.
+                            @if($isMemberUnavailable)
+                                Status Anda saat ini <strong>{{ $currentAvailability->label() }}</strong>. Jev AI otomatis menahan penugasan baru hingga kondisi Anda dipulihkan ke Siap Bekerja.
+                            @else
+                                Kapasitas Anda berada pada kondisi sehat. Tugas baru yang sesuai keahlian akan muncul di sini saat dialokasikan oleh Jev AI.
+                            @endif
                         </p>
                     </section>
                 @endif
@@ -392,7 +400,7 @@ Tampilan halaman /workspace (FocusWorkspace, wire:poll.2s) — Editorial Dayligh
                         </div>
                         <p class="text-[13px] leading-relaxed" style="color: var(--wg-text-secondary);">
                             @if($isCooldown)
-                                Pemulihan aktif hingga {{ $activeMember->cooldown_until->format('H:i') }} WIB untuk menjaga ketahanan kognitif.
+                                Pemulihan aktif hingga {{ $activeMember->cooldown_until->copy()->setTimezone($tz)->format('H:i') }} WIB untuk menjaga ketahanan kognitif.
                             @else
                                 Setelah tugas berat (bobot &gt;= 4) atau penanganan luar jam kerja selesai, sistem menahan tugas baru selama {{ $workspace->cooldown_minutes }} menit.
                             @endif

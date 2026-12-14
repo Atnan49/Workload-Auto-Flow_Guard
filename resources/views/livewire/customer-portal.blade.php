@@ -98,9 +98,9 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau persentase beban inter
                         <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                             @foreach([
                                 'incident' => 'Insiden / Sistem',
-                                'bug' => 'Bug Tampilan',
+                                'bug' => 'Bug / Error',
                                 'complaint' => 'Komplain CS',
-                                'revision' => 'Revisi Data',
+                                'revision' => 'Revisi / Perubahan',
                                 'request' => 'Permintaan',
                             ] as $val => $label)
                                 <button
@@ -276,6 +276,7 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau persentase beban inter
                             </span>
                         </div>
 
+                        @php $tz = $workspace->timezone ?: 'Asia/Jakarta'; @endphp
                         <ol class="space-y-2.5">
                             <li class="wg-inset p-3.5 flex items-center justify-between gap-3">
                                 <div class="flex items-center gap-3 min-w-0">
@@ -288,7 +289,7 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau persentase beban inter
                                     </span>
                                 </div>
                                 <span class="font-mono text-[11px] shrink-0 tabular-nums" style="color: var(--wg-text-secondary);">
-                                    {{ $trackedTicket->created_at?->format('H:i') }} WIB
+                                    {{ $trackedTicket->created_at?->copy()->setTimezone($tz)->format('H:i') }} WIB
                                 </span>
                             </li>
 
@@ -324,7 +325,7 @@ Catatan privasi: tidak menampilkan nama pribadi staf atau persentase beban inter
                                     </span>
                                 </div>
                                 <span class="font-mono text-[11px] font-semibold shrink-0 tabular-nums" style="color: {{ $isDone ? 'var(--wg-closed)' : 'var(--wg-text-secondary)' }};">
-                                    {{ $isDone ? ($trackedTicket->resolved_at?->format('H:i').' WIB') : 'Menunggu' }}
+                                    {{ $isDone ? ($trackedTicket->resolved_at?->copy()->setTimezone($tz)->format('H:i').' WIB') : 'Menunggu' }}
                                 </span>
                             </li>
                         </ol>

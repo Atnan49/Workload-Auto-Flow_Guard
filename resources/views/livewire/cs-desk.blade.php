@@ -1,6 +1,7 @@
 {{--
 Tampilan halaman /cs-desk (CsDesk, wire:poll.2s) — Editorial Daylight / NightShift.
 --}}
+@php $tz = $workspace->timezone ?: 'Asia/Jakarta'; @endphp
 <div class="space-y-6 py-1" wire:poll.2s>
     {{-- Page Header Bar --}}
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -97,7 +98,7 @@ Tampilan halaman /cs-desk (CsDesk, wire:poll.2s) — Editorial Daylight / NightS
                                 <x-status-pill :status="$latestLog?->action ?? $ticket->status" />
                             </div>
                             <span class="font-mono text-[11px] tabular-nums" style="color: var(--wg-text-secondary);">
-                                {{ $ticket->created_at?->format('H:i') }} WIB
+                                {{ $ticket->created_at?->copy()->setTimezone($tz)->format('H:i') }} WIB
                             </span>
                         </div>
 
@@ -156,7 +157,7 @@ Tampilan halaman /cs-desk (CsDesk, wire:poll.2s) — Editorial Daylight / NightS
                         @if($selectedDecision)
                             Confidence {{ number_format((float) $selectedDecision->confidence, 3) }} ·
                         @endif
-                        {{ $selectedTicket->created_at?->format('H:i') }} WIB
+                        {{ $selectedTicket->created_at?->copy()->setTimezone($tz)->format('H:i') }} WIB
                     </span>
                 </div>
 

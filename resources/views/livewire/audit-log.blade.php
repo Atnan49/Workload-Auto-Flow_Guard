@@ -39,6 +39,10 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
         class="wg-panel grid grid-cols-1 divide-y md:grid-cols-3 md:divide-y-0 md:divide-x overflow-hidden"
         style="border-color: var(--wg-border);"
     >
+        @php
+            $tz = $workspace->timezone ?: 'Asia/Jakarta';
+            $wbColor = $wellbeingIndex >= 75 ? 'var(--wg-closed)' : ($wellbeingIndex >= 50 ? 'var(--wg-amber)' : 'var(--wg-open)');
+        @endphp
         <div class="p-5 space-y-2" style="border-color: var(--wg-border);">
             <div class="flex items-center justify-between gap-2">
                 <span class="text-[12px] font-semibold" style="color: var(--wg-text-secondary);">Indeks keseimbangan tim</span>
@@ -46,7 +50,7 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                     {{ $burnoutTrips }} trip dicegah
                 </span>
             </div>
-            <div class="text-3xl font-semibold tracking-tight tabular-nums" style="color: var(--wg-closed);">
+            <div class="text-3xl font-semibold tracking-tight tabular-nums" style="color: {{ $wbColor }};">
                 {{ $wellbeingIndex }} / 100
             </div>
             <div class="text-[12px] tabular-nums" style="color: var(--wg-text-secondary);">
@@ -106,7 +110,7 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                             Beban puncak
                         </span>
                         <span class="inline-flex items-center gap-1.5">
-                            <span class="inline-block h-2.5 w-2.5 rounded-sm" style="background-color: var(--wg-brand);"></span>
+                            <span class="inline-block h-2.5 w-2.5 rounded-sm" style="background-color: var(--wg-closed);"></span>
                             Setelah proteksi Jev
                         </span>
                     </div>
@@ -125,7 +129,7 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                                         ></div>
                                         <div
                                             class="w-3 rounded-t transition-all"
-                                            style="height: {{ $bar['protected'] > 0 ? max(6, $bar['protected']) : 0 }}%; background-color: {{ $bar['peak'] >= $workspace->red_threshold ? 'var(--wg-closed)' : 'var(--wg-brand)' }};"
+                                            style="height: {{ $bar['protected'] > 0 ? max(6, $bar['protected']) : 0 }}%; background-color: {{ $bar['protected'] >= $workspace->red_threshold ? 'var(--wg-open)' : 'var(--wg-closed)' }};"
                                             title="{{ $bar['date'] }}: Setelah Proteksi Jev {{ $bar['protected'] }}%"
                                         ></div>
                                     </div>
@@ -244,7 +248,7 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="font-mono text-[11px] font-semibold tabular-nums" style="color: var(--wg-text-secondary);">
-                                    {{ $log->created_at?->format('H:i') }} WIB · {{ $log->ticket?->tracking_code ?? 'WAF' }}
+                                    {{ $log->created_at?->copy()->setTimezone($tz)->format('H:i') }} WIB · {{ $log->ticket?->tracking_code ?? 'WAF' }}
                                 </span>
                                 <x-status-pill :status="$log->action" />
                                 <span class="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold" style="background-color: var(--wg-subtle); color: var(--wg-text-secondary);">
@@ -354,7 +358,7 @@ Tampilan halaman /audit (AuditLog) — Editorial Daylight / NightShift.
                 @if($inspectedLog->overridden_at)
                     <div class="rounded-xl p-3 text-[12px]" style="background-color: var(--wg-amber-bg); color: var(--wg-amber);">
                         <strong>Manual Override:</strong> {{ $inspectedLog->override_reason }}
-                        ({{ $inspectedLog->overriddenBy?->name ?? 'Lead' }}, {{ $inspectedLog->overridden_at->format('d M Y H:i') }})
+                        ({{ $inspectedLog->overriddenBy?->name ?? 'Lead' }}, {{ $inspectedLog->overridden_at->copy()->setTimezone($tz)->format('d M Y H:i') }} WIB)
                     </div>
                 @endif
 
