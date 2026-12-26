@@ -71,7 +71,7 @@ class JevDecisionService
                 return $this->fallback->evaluate($workspace, $ticket, $members, $at, $withinWorkHours);
             }
 
-            return $this->parseAnswers($json['answers'], $json, $snapshot, $members);
+            return $this->parseAnswers($json['answers'], $json, $snapshot, $members, $ticket, $withinWorkHours);
         } catch (Throwable $e) {
             Log::warning('Jev System One exception; falling back cleanly.', [
                 'error' => $e->getMessage(),
@@ -97,7 +97,7 @@ class JevDecisionService
             $focus = $member->deep_focus_until?->isFuture() ? 'deep_focus=active' : 'deep_focus=no';
             $availability = ($member->availability_status ?? MemberAvailability::AVAILABLE)->value;
 
-            return "- member_{$member->id} ({$member->name}): dept={$member->department}, availability={$availability}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
+            return "- member_{$member->id} ({$member->name}): role={$member->role_title}, dept={$member->department}, availability={$availability}, load={$member->active_load_pct}%, circuit={$member->circuit_state->value}, {$standby}, {$focus}, skills=[{$skills}]";
         })->implode("\n");
 
         $workStatus = $withinWorkHours ? 'inside work hours' : 'after-hours / recovery period';
@@ -132,13 +132,17 @@ class JevDecisionService
      */
     private function buildQuestions(Collection $members): array
     {
-        $memberCriteria = ['none' => 'No single member suitable; hold or escalate'];
+        $memberCriteria = [];
         foreach ($members as $member) {
             if (! $member->isAvailable()) {
                 continue;
             }
             $skills = implode(', ', $member->skills ?? []);
-            $memberCriteria['member_'.$member->id] = "{$member->name} ({$member->department}, load {$member->active_load_pct}%, state {$member->circuit_state->value}, skills: {$skills})";
+            $shiftType = $member->is_standby ? 'standby backup' : 'regular shift';
+            $memberCriteria['member_'.$member->id] = "{$member->name} - {$member->role_title} ({$member->department}, {$shiftType}, load {$member->active_load_pct}%, state {$member->circuit_state->value}, skills: {$skills})";
+        }
+        if ($memberCriteria === []) {
+            $memberCriteria['none'] = 'No available member; hold or escalate';
         }
 
         $domainCriteria = $this->buildDomainCriteria($members);
@@ -196,7 +200,7 @@ class JevDecisionService
             ],
             'selected_member_id' => [
                 'type' => 'choice',
-                'instructions' => 'Which candidate member is the best match by skills, division, and current load?',
+                'instructions' => 'Which available member is the best owner by role, skills, division, and load? Prefer regular-shift members over standby backup during work hours.',
                 'criteria' => $memberCriteria,
             ],
         ];
@@ -258,6 +262,8 @@ class JevDecisionService
         array $rawResponse,
         array $snapshot,
         Collection $members,
+        Ticket $ticket,
+        bool $withinWorkHours,
     ): JevEvaluationResult {
         $criticalProb = $this->clampProb((float) ($answers['is_critical_blocker']['noul'] ?? 0.25));
         $recoveryProb = $this->clampProb((float) ($answers['violates_recovery_boundary']['noul'] ?? 0.20));
@@ -269,20 +275,32 @@ class JevDecisionService
         $existingDepts = $members->pluck('department')->filter()->unique()->values()->all();
         $defaultDept = $existingDepts[0] ?? Department::OPERATIONS->value;
         $domainChoice = trim((string) ($answers['recommended_domain']['choice'] ?? $defaultDept));
-        $domain = Department::normalize($domainChoice !== '' ? $domainChoice : $defaultDept, $existingDepts);
-        $domainProb = (float) ($answers['recommended_domain']['probabilities'][$domainChoice] ?? 0.5);
+        $domainProbs = is_array($answers['recommended_domain']['probabilities'] ?? null)
+            ? $answers['recommended_domain']['probabilities']
+            : [];
+        $domain = $this->resolveExistingDomain($domainChoice, $domainProbs, $existingDepts, $defaultDept);
+        $domainProb = (float) ($domainProbs[$domain] ?? $domainProbs[$domainChoice] ?? 0.5);
 
         $actionChoice = (string) ($answers['recommended_action']['choice'] ?? 'allow');
         $actionProb = (float) ($answers['recommended_action']['probabilities'][$actionChoice] ?? 0.5);
 
         $memberChoice = (string) ($answers['selected_member_id']['choice'] ?? 'none');
-        $selectedMemberId = null;
-        if (str_starts_with($memberChoice, 'member_')) {
-            $parsedId = (int) substr($memberChoice, 7);
-            $matched = $members->firstWhere('id', $parsedId);
-            if ($matched !== null && $matched->isAvailable()) {
-                $selectedMemberId = $parsedId;
-            }
+        $memberProbs = is_array($answers['selected_member_id']['probabilities'] ?? null)
+            ? $answers['selected_member_id']['probabilities']
+            : [];
+        $selectedMember = $this->resolveSelectedMember(
+            $members,
+            $memberChoice,
+            $memberProbs,
+            $domain,
+            $ticket,
+            $withinWorkHours,
+            $criticalProb >= 0.65,
+        );
+        $selectedMemberId = $selectedMember?->id;
+
+        if ($selectedMember !== null && $domainProb < 0.55) {
+            $domain = $selectedMember->department;
         }
 
         $blockerCertainty = abs($criticalProb - 0.5) * 2;
@@ -301,6 +319,93 @@ class JevDecisionService
             rawResponse: $rawResponse,
             stateSnapshot: $snapshot,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $domainProbs
+     * @param  array<int, string>  $existingDepts
+     */
+    private function resolveExistingDomain(
+        string $domainChoice,
+        array $domainProbs,
+        array $existingDepts,
+        string $defaultDept,
+    ): string {
+        foreach ($existingDepts as $dept) {
+            if (strcasecmp($dept, $domainChoice) === 0) {
+                return $dept;
+            }
+        }
+
+        $bestDept = null;
+        $bestProb = -1.0;
+        foreach ($domainProbs as $candidate => $prob) {
+            foreach ($existingDepts as $dept) {
+                if (strcasecmp($dept, (string) $candidate) === 0 && (float) $prob > $bestProb) {
+                    $bestProb = (float) $prob;
+                    $bestDept = $dept;
+                }
+            }
+        }
+
+        if ($bestDept !== null && $bestProb > 0.0) {
+            return $bestDept;
+        }
+
+        return Department::normalize($domainChoice !== '' ? $domainChoice : $defaultDept, $existingDepts);
+    }
+
+    /**
+     * @param  Collection<int, Member>  $members
+     * @param  array<string, mixed>  $memberProbs
+     */
+    private function resolveSelectedMember(
+        Collection $members,
+        string $memberChoice,
+        array $memberProbs,
+        string $domain,
+        Ticket $ticket,
+        bool $withinWorkHours,
+        bool $isCritical,
+    ): ?Member {
+        $available = $members->filter(fn (Member $m): bool => $m->isAvailable());
+        if ($available->isEmpty()) {
+            return null;
+        }
+
+        if (str_starts_with($memberChoice, 'member_')) {
+            $parsedId = (int) substr($memberChoice, 7);
+            $matched = $available->firstWhere('id', $parsedId);
+            $choiceProb = (float) ($memberProbs[$memberChoice] ?? 0.5);
+
+            if ($matched !== null) {
+                $isDaytimeStandbyMistake = $withinWorkHours
+                    && $matched->is_standby
+                    && $available->contains(fn (Member $m): bool => ! $m->is_standby
+                        && strcasecmp($m->department, $matched->department) === 0
+                        && $m->circuit_state !== \App\Enums\CircuitState::OPEN);
+
+                $contradictsDomain = $domain !== ''
+                    && strcasecmp($matched->department, $domain) !== 0
+                    && $this->fallback->memberRelevanceScore($matched, $this->fallback->ticketSearchText($ticket)) === 0
+                    && $available->contains(fn (Member $m): bool => strcasecmp($m->department, $domain) === 0);
+
+                if ($choiceProb >= 0.55 && ! $isDaytimeStandbyMistake && ! $contradictsDomain) {
+                    return $matched;
+                }
+            }
+        }
+
+        $numericProbs = [];
+        foreach ($memberProbs as $key => $val) {
+            if (str_starts_with((string) $key, 'member_')) {
+                $numericProbs[(string) $key] = (float) $val;
+            }
+        }
+
+        return $this->fallback
+            ->rankAvailableMembers($available, $domain, $ticket, $withinWorkHours, $isCritical, $numericProbs)
+            ->first();
     }
 
     private function clampProb(float $value): float

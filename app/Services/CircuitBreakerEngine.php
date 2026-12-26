@@ -24,6 +24,7 @@ class CircuitBreakerEngine
     public function __construct(
         private readonly TelemetryCalculator $telemetry,
         private readonly JevDecisionService $jev,
+        private readonly DeterministicFallbackEvaluator $fallback,
     ) {}
 
     public function routeTicket(Ticket $ticket, bool $forceDaytime = false): DecisionLog
@@ -51,7 +52,7 @@ class CircuitBreakerEngine
             $eval = $this->jev->evaluate($workspace, $ticket, $members, $now);
             $withinWorkspaceHours = $forceDaytime || $this->isWithinWorkspaceHours($workspace, $now);
 
-            $preferred = $this->resolvePreferredMember($members, $eval);
+            $preferred = $this->resolvePreferredMember($members, $eval, $ticket, $withinWorkspaceHours);
             $action = DecisionAction::ALLOW;
             $targetMember = $preferred;
             $protectedMember = null;
@@ -325,8 +326,12 @@ class CircuitBreakerEngine
     /**
      * @param  Collection<int, Member>  $members
      */
-    private function resolvePreferredMember(Collection $members, JevEvaluationResult $eval): ?Member
-    {
+    private function resolvePreferredMember(
+        Collection $members,
+        JevEvaluationResult $eval,
+        Ticket $ticket,
+        bool $withinWorkspaceHours,
+    ): ?Member {
         $available = $members->filter(fn (Member $m): bool => $m->isAvailable());
         if ($available->isEmpty()) {
             return null;
@@ -339,15 +344,15 @@ class CircuitBreakerEngine
             }
         }
 
-        return $available
-            ->filter(fn (Member $m): bool => strcasecmp($m->department, $eval->recommendedDomain) === 0)
-            ->sortBy('active_load_pct')
-            ->first()
-            ?? $available
-                ->filter(fn (Member $m): bool => strcasecmp($m->department, \App\Enums\Department::OPERATIONS->value) === 0)
-                ->sortBy('active_load_pct')
-                ->first()
-            ?? $available->sortBy('active_load_pct')->first();
+        return $this->fallback
+            ->rankAvailableMembers(
+                $available,
+                $eval->recommendedDomain,
+                $ticket,
+                $withinWorkspaceHours,
+                $eval->criticalBlockerProb >= 0.65,
+            )
+            ->first();
     }
 
     private function isWithinWorkspaceHours(Workspace $workspace, CarbonImmutable $at): bool

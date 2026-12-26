@@ -28,7 +28,7 @@ class DeterministicFallbackEvaluator
         CarbonInterface $at,
         bool $withinWorkHours,
     ): JevEvaluationResult {
-        $text = mb_strtolower(trim($ticket->title.' '.$ticket->description));
+        $text = $this->ticketSearchText($ticket);
 
         $hasCosmeticCue = preg_match('/\b(warna|banner|ganti teks|typo|margin|font|icon|spasi)\b/u', $text) === 1;
         $hasBlockerCue = preg_match('/\b(error 500|500|504|timeout|payment|pembayaran|checkout|down|outage|gagal total|kritis|database|darurat|emergency|gawat|terhenti|stok habis|kasir mati|batal kontrak)\b/u', $text) === 1;
@@ -154,14 +154,14 @@ class DeterministicFallbackEvaluator
 
             foreach ($deptMembers as $member) {
                 foreach ($member->skills ?? [] as $skill) {
-                    $needle = mb_strtolower(trim((string) $skill));
-                    if ($needle !== '' && ! isset($matchedSkills[$needle]) && str_contains($text, $needle)) {
+                    $needle = $this->normalizePhrase((string) $skill);
+                    if ($needle !== '' && ! isset($matchedSkills[$needle]) && $this->matchesSkill($text, $needle)) {
                         $matchedSkills[$needle] = true;
                         $score += 3;
                     }
                 }
 
-                foreach (preg_split('/[\s\/,\-]+/u', mb_strtolower((string) $member->role_title)) ?: [] as $word) {
+                foreach (preg_split('/[\s\/,\-_]+/u', mb_strtolower((string) $member->role_title)) ?: [] as $word) {
                     if (mb_strlen($word) >= 4 && ! isset($matchedRoleWords[$word]) && str_contains($text, $word)) {
                         $matchedRoleWords[$word] = true;
                         $score += 2;
@@ -210,8 +210,94 @@ class DeterministicFallbackEvaluator
             preg_match('/\b(laporan|transaksi|invoice|finance|rekonsiliasi|keuangan|pajak)\b/u', $text) === 1 => Department::FINANCE->value,
             preg_match('/\b(komplain|pesanan|voucher|refund|pelanggan|cs)\b/u', $text) === 1 || $ticket->ticket_type === TicketType::COMPLAINT => Department::CS->value,
             preg_match('/\b(operasional|vip|logistik|pengiriman|mitra)\b/u', $text) === 1 => Department::OPERATIONS->value,
-            default => Department::OPERATIONS->value,
+            default => '',
         };
+    }
+
+    public function ticketSearchText(Ticket $ticket): string
+    {
+        return $this->normalizePhrase($ticket->title.' '.$ticket->description);
+    }
+
+    public function memberRelevanceScore(Member $member, string $normalizedText): int
+    {
+        $score = 0;
+
+        $deptLower = $this->normalizePhrase((string) $member->department);
+        if (mb_strlen($deptLower) >= 2 && preg_match('/\b'.preg_quote($deptLower, '/').'\b/u', $normalizedText) === 1) {
+            $score += 3;
+        }
+
+        foreach ($member->skills ?? [] as $skill) {
+            $needle = $this->normalizePhrase((string) $skill);
+            if ($needle !== '' && $this->matchesSkill($normalizedText, $needle)) {
+                $score += 4;
+            }
+        }
+
+        foreach (preg_split('/[\s\/,\-_]+/u', $this->normalizePhrase((string) $member->role_title)) ?: [] as $word) {
+            if (mb_strlen($word) >= 4 && str_contains($normalizedText, $word)) {
+                $score += 2;
+            }
+        }
+
+        return $score;
+    }
+
+    /**
+     * Rank available members by combining domain/skill/role relevance, optional AI probabilities,
+     * daytime non-standby preference, circuit health, and current load.
+     *
+     * @param  Collection<int, Member>  $members
+     * @param  array<string, float|int>  $aiMemberProbs
+     * @return Collection<int, Member>
+     */
+    public function rankAvailableMembers(
+        Collection $members,
+        string $preferredDomain,
+        Ticket $ticket,
+        bool $withinWorkHours,
+        bool $isCritical,
+        array $aiMemberProbs = [],
+    ): Collection {
+        $available = $members->filter(fn (Member $m): bool => $m->isAvailable());
+        if ($available->isEmpty()) {
+            return collect();
+        }
+
+        $text = $this->ticketSearchText($ticket);
+
+        if (! $withinWorkHours && $isCritical) {
+            return $available
+                ->sortBy(fn (Member $m): array => [
+                    $m->is_standby && $m->circuit_state === CircuitState::CLOSED ? 0 : 1,
+                    $m->circuit_state === CircuitState::OPEN ? 1 : 0,
+                    $m->active_load_pct,
+                    -$this->memberRelevanceScore($m, $text),
+                    -(float) ($aiMemberProbs['member_'.$m->id] ?? 0.0),
+                    $m->id,
+                ])
+                ->values();
+        }
+
+        return $available
+            ->sortBy(function (Member $m) use ($preferredDomain, $text, $withinWorkHours, $aiMemberProbs): array {
+                $relevance = $this->memberRelevanceScore($m, $text);
+                $domainBonus = ($preferredDomain !== '' && strcasecmp($m->department, $preferredDomain) === 0) ? 4.0 : 0.0;
+                $aiBonus = ((float) ($aiMemberProbs['member_'.$m->id] ?? 0.0)) * 6.0;
+                $standbyPenalty = ($withinWorkHours && $m->is_standby) ? -3.5 : 0.0;
+                $loadPenalty = -($m->active_load_pct / 40.0);
+                $totalScore = $relevance + $domainBonus + $aiBonus + $standbyPenalty + $loadPenalty;
+
+                return [
+                    $m->circuit_state === CircuitState::OPEN ? 1 : 0,
+                    -round($totalScore, 4),
+                    $m->active_load_pct,
+                    $m->is_standby ? 1 : 0,
+                    $m->id,
+                ];
+            })
+            ->values();
     }
 
     /**
@@ -284,14 +370,37 @@ class DeterministicFallbackEvaluator
 
     private function skillMatchScore(Member $member, string $text): int
     {
-        $score = 0;
-        foreach ($member->skills ?? [] as $skill) {
-            $needle = mb_strtolower(trim((string) $skill));
-            if ($needle !== '' && str_contains($text, $needle)) {
-                $score++;
-            }
+        return $this->memberRelevanceScore($member, $text);
+    }
+
+    private function normalizePhrase(string $value): string
+    {
+        $normalized = preg_replace('/[_\-\s]+/u', ' ', mb_strtolower(trim($value)));
+
+        return trim((string) $normalized);
+    }
+
+    private function matchesSkill(string $normalizedText, string $normalizedSkill): bool
+    {
+        if (str_contains($normalizedText, $normalizedSkill)) {
+            return true;
         }
 
-        return $score;
+        $tokens = array_values(array_filter(
+            explode(' ', $normalizedSkill),
+            fn (string $tok): bool => mb_strlen($tok) >= 4
+        ));
+
+        if (count($tokens) >= 2) {
+            foreach ($tokens as $tok) {
+                if (! str_contains($normalizedText, $tok)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
     }
 }

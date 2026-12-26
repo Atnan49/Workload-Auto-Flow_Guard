@@ -193,4 +193,110 @@ class JevDecisionServiceTest extends TestCase
             return isset($criteria['Farmasi'], $criteria['Gudang']) && ! isset($criteria['IT']);
         });
     }
+
+    public function test_jev_prompt_includes_role_title_standby_info_and_resolves_best_member_when_jev_picks_none_or_low_confidence(): void
+    {
+        config()->set('services.jev.api_key', 'test-jev-key');
+        config()->set('services.jev.endpoint', 'https://api.typesafe.ai/v1/systemone');
+
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+        ]);
+        $lead = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Team Lead',
+            'department' => 'Operations',
+            'role_title' => 'Team Lead',
+            'skills' => ['management', 'operations'],
+            'is_standby' => false,
+            'active_load_pct' => 0,
+        ]);
+        $cs = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Customer Support',
+            'department' => 'CS',
+            'role_title' => 'Customer Support',
+            'skills' => ['customer_service', 'communication'],
+            'is_standby' => false,
+            'active_load_pct' => 0,
+        ]);
+        $backend = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Backend Engineer',
+            'department' => 'IT',
+            'role_title' => 'Backend Engineer',
+            'skills' => ['backend', 'api', 'database'],
+            'is_standby' => false,
+            'active_load_pct' => 0,
+        ]);
+        $standby = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Standby',
+            'department' => 'IT',
+            'role_title' => 'Standby Support',
+            'skills' => ['troubleshooting', 'support'],
+            'is_standby' => true,
+            'active_load_pct' => 0,
+        ]);
+
+        $ticket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::BUG,
+            'title' => 'Bug endpoint API autentikasi gagal simpan ke database',
+            'description' => 'Backend API mengembalikan error saat memproses data.',
+        ]);
+
+        // Simulate actual low-confidence jev-1.14.0 response where choice='none' and Standby slightly edges out Backend
+        Http::fake([
+            'https://api.typesafe.ai/v1/systemone' => Http::response([
+                'answers' => [
+                    'is_critical_blocker' => ['noul' => 0.12],
+                    'violates_recovery_boundary' => ['noul' => 0.04],
+                    'is_sticky_revision' => ['noul' => 0.09],
+                    'cognitive_load_impact' => ['score' => 1.5],
+                    'recommended_domain' => [
+                        'choice' => 'Creative',
+                        'probabilities' => ['IT' => 0.48, 'CS' => 0.0, 'Operations' => 0.0, 'Creative' => 0.52],
+                    ],
+                    'recommended_action' => [
+                        'choice' => 'allow',
+                        'probabilities' => ['allow' => 0.42, 'throttle_to_digest' => 0.23, 'reroute_to_peer' => 0.17, 'trip_circuit_breaker' => 0.18],
+                    ],
+                    'selected_member_id' => [
+                        'choice' => 'none',
+                        'probabilities' => [
+                            'none' => 0.38,
+                            'member_'.$lead->id => 0.03,
+                            'member_'.$cs->id => 0.01,
+                            'member_'.$backend->id => 0.24,
+                            'member_'.$standby->id => 0.34,
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $result = app(JevDecisionService::class)->evaluate(
+            $workspace,
+            $ticket,
+            collect([$lead, $cs, $backend, $standby]),
+            CarbonImmutable::parse('2026-12-08 10:22:00', 'Asia/Jakarta')
+        );
+
+        // Prompt must include role_title, shift/standby role, and omit 'none' when available members exist
+        Http::assertSent(function ($request) use ($backend, $standby): bool {
+            $state = (string) ($request->data()['state'] ?? '');
+            $memberCriteria = $request->data()['questions']['selected_member_id']['criteria'] ?? [];
+
+            return str_contains($state, 'role=Backend Engineer')
+                && ! array_key_exists('none', $memberCriteria)
+                && str_contains((string) ($memberCriteria['member_'.$backend->id] ?? ''), 'Backend Engineer')
+                && str_contains((string) ($memberCriteria['member_'.$standby->id] ?? ''), 'standby');
+        });
+
+        // Must pick existing IT domain and regular daytime Backend Engineer (NOT null, NOT Operations, NOT Standby)
+        $this->assertSame('IT', $result->recommendedDomain);
+        $this->assertSame($backend->id, $result->selectedMemberId);
+    }
 }

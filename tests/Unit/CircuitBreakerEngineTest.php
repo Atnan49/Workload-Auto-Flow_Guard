@@ -353,4 +353,93 @@ class CircuitBreakerEngineTest extends TestCase
         $this->assertSame(DecisionAction::TRIP_CIRCUIT, $overflowLog->action);
         $this->assertNotSame($kurir->id, $overflowRx->fresh()->assigned_member_id);
     }
+
+    public function test_routes_by_real_skill_and_role_without_operations_bias_or_daytime_standby_hijack(): void
+    {
+        config()->set('services.jev.api_key', '');
+
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+            'simulated_clock' => '10:30',
+        ]);
+
+        $lead = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Team Lead',
+            'department' => 'Operations',
+            'role_title' => 'Team Lead',
+            'skills' => ['management', 'operations'],
+            'is_standby' => false,
+            'active_load_pct' => 0,
+        ]);
+        $cs = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Customer Support',
+            'department' => 'CS',
+            'role_title' => 'Customer Support',
+            'skills' => ['customer_service', 'communication'],
+            'is_standby' => false,
+            'active_load_pct' => 0,
+        ]);
+        $frontend = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Frontend Dev',
+            'department' => 'IT',
+            'role_title' => 'Frontend Developer',
+            'skills' => ['react', 'tailwind', 'komponen'],
+            'is_standby' => false,
+            'active_load_pct' => 0,
+        ]);
+        $backend = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Backend Dev',
+            'department' => 'IT',
+            'role_title' => 'Backend Developer',
+            'skills' => ['laravel', 'webhook', 'mysql'],
+            'is_standby' => false,
+            'active_load_pct' => 0,
+        ]);
+        $standby = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Standby IT',
+            'department' => 'IT',
+            'role_title' => 'Standby Engineer',
+            'skills' => ['troubleshooting', 'support'],
+            'is_standby' => true,
+            'active_load_pct' => 0,
+        ]);
+
+        $engine = app(CircuitBreakerEngine::class);
+
+        // Single skill match ("react") must beat Operations default fallback (no +4 Operations bias)
+        $feTicket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REQUEST,
+            'title' => 'Buat halaman profil React baru',
+            'description' => 'Susun ulang layout memakai Tailwind.',
+        ]);
+        $engine->routeTicket($feTicket);
+        $this->assertSame($frontend->id, $feTicket->fresh()->assigned_member_id);
+
+        // Single skill match ("webhook") must route to Backend Dev (not Operations, not Standby)
+        $beTicket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REQUEST,
+            'title' => 'Pasang integrasi webhook baru',
+            'description' => 'Tambahkan listener Laravel.',
+        ]);
+        $engine->routeTicket($beTicket);
+        $this->assertSame($backend->id, $beTicket->fresh()->assigned_member_id);
+
+        // Underscore skill ("customer_service") must match spaced text ("customer service")
+        $csTicket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REQUEST,
+            'title' => 'Bantuan customer service untuk aktivasi akun',
+            'description' => 'Butuh panduan komunikasi ke pengguna baru.',
+        ]);
+        $engine->routeTicket($csTicket);
+        $this->assertSame($cs->id, $csTicket->fresh()->assigned_member_id);
+    }
 }
