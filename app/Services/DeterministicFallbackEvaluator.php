@@ -19,6 +19,39 @@ use Illuminate\Support\Collection;
 class DeterministicFallbackEvaluator
 {
     /**
+     * Bilingual specialization concept profiles bridging natural reporter phrasing to staff roles/skills.
+     *
+     * @var array<string, array{member_markers: array<int, string>, ticket_pattern: string, label: string}>
+     */
+    private const SPECIALTY_PROFILES = [
+        'frontend' => [
+            'member_markers' => ['frontend', 'front end', 'react', 'vue', 'angular', 'nextjs', 'svelte', 'tailwind', 'css', 'html', 'blade', 'ui', 'ux', 'mobile', 'flutter', 'android', 'ios'],
+            'ticket_pattern' => '/\b(tampilan|tombol|button|layout|halaman|responsif|responsive|kepotong|berantakan|geser|css|html|react|vue|tailwind|animasi|navbar|sidebar|modal|popup|dark mode|layar|ponsel|mobile|hp|frontend|front end|ui)\b/u',
+            'label' => 'frontend/UI',
+        ],
+        'backend' => [
+            'member_markers' => ['backend', 'back end', 'api', 'database', 'db', 'sql', 'mysql', 'mariadb', 'postgres', 'laravel', 'php', 'node', 'golang', 'python', 'server', 'devops', 'webhook', 'auth', 'payment'],
+            'ticket_pattern' => '/\b(api|endpoint|database|query|sql|server|backend|back end|error\s*500|500|504|timeout|tidak tersimpan|gagal simpan|gagal bayar|gagal merespons|pembayaran|checkout|callback|webhook|auth|autentikasi|login gagal|token|session|migrasi|sinkronisasi|cron|queue|cache|redis|crash|exception)\b/u',
+            'label' => 'backend/API',
+        ],
+        'design' => [
+            'member_markers' => ['desain', 'design', 'designer', 'creative', 'kreatif', 'figma', 'grafis', 'graphic', 'banner', 'ilustrasi', 'video', 'konten', 'branding'],
+            'ticket_pattern' => '/\b(desain|design|banner|poster|brosur|logo|warna|ilustrasi|aset visual|visual|katalog|promosi|promo|instagram|sosmed|konten|video|tipografi|font|grafis|figma)\b/u',
+            'label' => 'desain/visual',
+        ],
+        'cs' => [
+            'member_markers' => ['cs', 'customer service', 'customer support', 'support', 'komplain', 'helpdesk', 'layanan'],
+            'ticket_pattern' => '/\b(pelanggan|komplain|keluhan|pesanan|order|refund|retur|voucher|aktivasi|bantuan|cs|customer service|whatsapp|chat|telepon)\b/u',
+            'label' => 'layanan CS',
+        ],
+        'finance' => [
+            'member_markers' => ['finance', 'keuangan', 'accounting', 'akuntansi', 'pajak', 'billing', 'kasir'],
+            'ticket_pattern' => '/\b(invoice|tagihan|faktur|pajak|rekonsiliasi|pembukuan|keuangan|finance|gaji|payroll|laporan keuangan|kwitansi)\b/u',
+            'label' => 'keuangan',
+        ],
+    ];
+
+    /**
      * @param  Collection<int, Member>  $members
      */
     public function evaluate(
@@ -30,10 +63,11 @@ class DeterministicFallbackEvaluator
     ): JevEvaluationResult {
         $text = $this->ticketSearchText($ticket);
 
-        $hasCosmeticCue = preg_match('/\b(warna|banner|ganti teks|typo|margin|font|icon|spasi)\b/u', $text) === 1;
-        $hasBlockerCue = preg_match('/\b(error 500|500|504|timeout|payment|pembayaran|checkout|down|outage|gagal total|kritis|database|darurat|emergency|gawat|terhenti|stok habis|kasir mati|batal kontrak)\b/u', $text) === 1;
+        $hasCosmeticCue = preg_match('/\b(warna|banner|ganti teks|typo|margin|font|icon|spasi|footer)\b/u', $text) === 1;
+        $hasDeferCue = $this->hasDeferToTomorrowCue($text);
+        $hasBlockerCue = preg_match('/\b(error 500|500|504|timeout|payment|pembayaran|gagal bayar|gagal merespons|tidak tersimpan|checkout|down|outage|gagal total|kritis|database|darurat|emergency|gawat|terhenti|stok habis|kasir mati|batal kontrak)\b/u', $text) === 1;
 
-        $isCritical = ! $hasCosmeticCue && (
+        $isCritical = ! $hasCosmeticCue && ! $hasDeferCue && (
             $ticket->ticket_type === TicketType::INCIDENT
             || $hasBlockerCue
             || ($ticket->ticket_type === TicketType::COMPLAINT && str_contains($text, 'vip'))
@@ -41,6 +75,7 @@ class DeterministicFallbackEvaluator
 
         $criticalProb = match (true) {
             $isCritical => 0.910,
+            $hasDeferCue => 0.100,
             $hasCosmeticCue => 0.120,
             $ticket->ticket_type === TicketType::BUG => 0.420,
             default => 0.240,
@@ -53,7 +88,7 @@ class DeterministicFallbackEvaluator
 
         $weight = match (true) {
             $isCritical => 4,
-            $hasCosmeticCue => 1,
+            $hasDeferCue || $hasCosmeticCue => 1,
             $ticket->ticket_type === TicketType::REVISION => 2,
             $ticket->ticket_type === TicketType::BUG => 3,
             default => 2,
@@ -64,6 +99,7 @@ class DeterministicFallbackEvaluator
         $preferred = $this->pickPreferredMember($members, $domain, $ticket, $withinWorkHours, $isCritical, $text);
 
         $recommendedAction = match (true) {
+            $hasDeferCue && $criticalProb < 0.45 => 'throttle_to_digest',
             ! $withinWorkHours && $criticalProb < 0.65 => 'throttle_to_digest',
             $preferred === null => 'trip_circuit_breaker',
             $preferred->circuit_state === CircuitState::OPEN => 'reroute_to_peer',
@@ -152,7 +188,10 @@ class DeterministicFallbackEvaluator
             $matchedSkills = [];
             $matchedRoleWords = [];
 
+            $bestMemberSpecialty = 0;
             foreach ($deptMembers as $member) {
+                $bestMemberSpecialty = max($bestMemberSpecialty, $this->specialtyProfileScore($member, $text));
+
                 foreach ($member->skills ?? [] as $skill) {
                     $needle = $this->normalizePhrase((string) $skill);
                     if ($needle !== '' && ! isset($matchedSkills[$needle]) && $this->matchesSkill($text, $needle)) {
@@ -168,6 +207,7 @@ class DeterministicFallbackEvaluator
                     }
                 }
             }
+            $score += $bestMemberSpecialty;
 
             if ($presetDomain !== '' && strcasecmp($deptName, $presetDomain) === 0) {
                 $score += 4;
@@ -219,6 +259,11 @@ class DeterministicFallbackEvaluator
         return $this->normalizePhrase($ticket->title.' '.$ticket->description);
     }
 
+    public function hasDeferToTomorrowCue(string $normalizedText): bool
+    {
+        return preg_match('/\b(bisa besok|besok saja|untuk besok|tidak mendesak|tidak buru buru|gak buru buru|ga buru buru|santai saja|kapan sempat|kalau sempat|minggu depan|nanti saja|non urgent|low priority|prioritas rendah|can wait|tomorrow)\b/u', $normalizedText) === 1;
+    }
+
     public function memberRelevanceScore(Member $member, string $normalizedText): int
     {
         $score = 0;
@@ -241,7 +286,69 @@ class DeterministicFallbackEvaluator
             }
         }
 
+        $score += $this->specialtyProfileScore($member, $normalizedText);
+
         return $score;
+    }
+
+    /**
+     * Return concise human-readable match cues explaining why a member fits the ticket.
+     *
+     * @return array<int, string>
+     */
+    public function matchedReasons(Member $member, string $normalizedText): array
+    {
+        $reasons = [];
+
+        foreach ($member->skills ?? [] as $skill) {
+            $needle = $this->normalizePhrase((string) $skill);
+            if ($needle !== '' && $this->matchesSkill($normalizedText, $needle)) {
+                $reasons[] = (string) $skill;
+            }
+        }
+
+        foreach (self::SPECIALTY_PROFILES as $profile) {
+            if ($this->memberMatchesProfile($member, $profile['member_markers'])
+                && preg_match($profile['ticket_pattern'], $normalizedText) === 1) {
+                $reasons[] = $profile['label'];
+            }
+        }
+
+        return array_slice(array_values(array_unique($reasons)), 0, 3);
+    }
+
+    private function specialtyProfileScore(Member $member, string $normalizedText): int
+    {
+        $score = 0;
+        foreach (self::SPECIALTY_PROFILES as $profile) {
+            if (! $this->memberMatchesProfile($member, $profile['member_markers'])) {
+                continue;
+            }
+            if (preg_match_all($profile['ticket_pattern'], $normalizedText, $matches) > 0) {
+                $uniqueHits = count(array_unique(array_map('mb_strtolower', $matches[0])));
+                $score += min(6, 3 + $uniqueHits);
+            }
+        }
+
+        return $score;
+    }
+
+    /**
+     * @param  array<int, string>  $markers
+     */
+    private function memberMatchesProfile(Member $member, array $markers): bool
+    {
+        $haystack = $this->normalizePhrase(
+            $member->role_title.' '.$member->department.' '.implode(' ', $member->skills ?? [])
+        );
+
+        foreach ($markers as $marker) {
+            if (preg_match('/\b'.preg_quote($marker, '/').'\b/u', $haystack) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

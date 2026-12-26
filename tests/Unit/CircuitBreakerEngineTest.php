@@ -442,4 +442,151 @@ class CircuitBreakerEngineTest extends TestCase
         $engine->routeTicket($csTicket);
         $this->assertSame($cs->id, $csTicket->fresh()->assigned_member_id);
     }
+
+    public function test_distinguishes_frontend_backend_design_in_natural_indonesian_and_defers_non_urgent_to_tomorrow(): void
+    {
+        config()->set('services.jev.api_key', '');
+
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+            'simulated_clock' => '10:30',
+        ]);
+
+        $lead = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Team Lead',
+            'department' => 'Operations',
+            'role_title' => 'Team Lead',
+            'skills' => ['management', 'operations'],
+            'active_load_pct' => 0,
+        ]);
+        $backend = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Raka Backend',
+            'department' => 'IT',
+            'role_title' => 'Backend Engineer',
+            'skills' => ['backend', 'laravel', 'database'],
+            'active_load_pct' => 0,
+        ]);
+        $frontend = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Nadia Frontend',
+            'department' => 'IT',
+            'role_title' => 'Frontend Developer',
+            'skills' => ['frontend', 'react', 'css'],
+            'active_load_pct' => 0,
+        ]);
+        $designer = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Dina Designer',
+            'department' => 'Creative',
+            'role_title' => 'Graphic Designer',
+            'skills' => ['figma', 'banner'],
+            'active_load_pct' => 0,
+        ]);
+
+        $engine = app(CircuitBreakerEngine::class);
+
+        // 1. Natural Indonesian UI bug (no literal word "frontend"/"react"/"css") -> must go to Frontend, NOT Backend (lower ID)
+        $uiBug = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::BUG,
+            'title' => 'Tombol daftar di tampilan HP kepotong dan berantakan',
+            'description' => 'Layout halaman utama geser ke samping di layar ponsel.',
+        ]);
+        $uiLog = $engine->routeTicket($uiBug);
+        $this->assertSame(DecisionAction::ALLOW, $uiLog->action);
+        $this->assertSame($frontend->id, $uiBug->fresh()->assigned_member_id);
+        $this->assertStringContainsString('Frontend Developer', $uiLog->reason_summary);
+
+        // 2. Natural Indonesian server/data incident -> must go to Backend immediately
+        $beIncident = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::INCIDENT,
+            'title' => 'Data transaksi tidak tersimpan dan server gagal merespons sekarang',
+            'description' => 'Pelanggan gagal bayar saat submit form checkout.',
+        ]);
+        $beLog = $engine->routeTicket($beIncident);
+        $this->assertSame(DecisionAction::ALLOW, $beLog->action);
+        $this->assertSame($backend->id, $beIncident->fresh()->assigned_member_id);
+
+        // 3. Natural Indonesian visual request -> must go to Designer
+        $designReq = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REQUEST,
+            'title' => 'Buatkan poster promosi diskon akhir bulan',
+            'description' => 'Butuh ilustrasi dan aset visual untuk Instagram.',
+        ]);
+        $designLog = $engine->routeTicket($designReq);
+        $this->assertSame(DecisionAction::ALLOW, $designLog->action);
+        $this->assertSame($designer->id, $designReq->fresh()->assigned_member_id);
+
+        // 4. Non-urgent daytime request marked "bisa besok" / "tidak mendesak" -> must defer to tomorrow's Morning Digest
+        $tomorrowReq = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REVISION,
+            'title' => 'Ganti teks footer tentang kami, tidak mendesak bisa besok saja',
+            'description' => 'Revisi ringan tulisan halaman profil, tidak buru-buru.',
+        ]);
+        $tomorrowLog = $engine->routeTicket($tomorrowReq);
+        $this->assertSame(DecisionAction::THROTTLE, $tomorrowLog->action);
+        $this->assertSame(TicketStatus::QUEUED_DIGEST, $tomorrowReq->fresh()->status);
+        $this->assertNull($tomorrowReq->fresh()->assigned_member_id);
+        $this->assertNotNull($tomorrowReq->fresh()->scheduled_release_at);
+    }
+
+    public function test_honors_jev_high_confidence_throttle_to_digest_during_daytime_for_non_critical_task(): void
+    {
+        config()->set('services.jev.api_key', 'test-jev-key');
+        config()->set('services.jev.endpoint', 'https://api.typesafe.ai/v1/systemone');
+
+        $workspace = Workspace::factory()->create([
+            'work_start' => '09:00',
+            'work_end' => '18:00',
+            'simulated_clock' => '15:00',
+        ]);
+        $frontend = Member::factory()->create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Nadia Frontend',
+            'department' => 'IT',
+            'role_title' => 'Frontend Developer',
+            'skills' => ['frontend', 'css'],
+            'active_load_pct' => 24,
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.typesafe.ai/v1/systemone' => \Illuminate\Support\Facades\Http::response([
+                'answers' => [
+                    'is_critical_blocker' => ['noul' => 0.08],
+                    'violates_recovery_boundary' => ['noul' => 0.20],
+                    'is_sticky_revision' => ['noul' => 0.10],
+                    'cognitive_load_impact' => ['score' => 0.4],
+                    'recommended_domain' => [
+                        'choice' => 'IT',
+                        'probabilities' => ['IT' => 0.90],
+                    ],
+                    'recommended_action' => [
+                        'choice' => 'throttle_to_digest',
+                        'probabilities' => ['throttle_to_digest' => 0.82, 'allow' => 0.14],
+                    ],
+                    'selected_member_id' => [
+                        'choice' => 'member_'.$frontend->id,
+                        'probabilities' => ['member_'.$frontend->id => 0.88],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $ticket = Ticket::factory()->create([
+            'workspace_id' => $workspace->id,
+            'ticket_type' => TicketType::REVISION,
+            'title' => 'Rapikan jarak ikon di halaman FAQ',
+            'description' => 'Perubahan kosmetik ringan saja.',
+        ]);
+
+        $log = app(CircuitBreakerEngine::class)->routeTicket($ticket);
+        $this->assertSame(DecisionAction::THROTTLE, $log->action);
+        $this->assertSame(TicketStatus::QUEUED_DIGEST, $ticket->fresh()->status);
+    }
 }

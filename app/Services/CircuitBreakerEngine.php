@@ -65,6 +65,18 @@ class CircuitBreakerEngine
                 && $m->circuit_state === CircuitState::CLOSED
                 && $this->telemetry->isWithinWorkHours($workspace, $m, $now));
 
+            $normalizedTicketText = $this->fallback->ticketSearchText($ticket);
+            $explicitDeferCue = $this->fallback->hasDeferToTomorrowCue($normalizedTicketText);
+            $jevActionProb = (float) ($eval->rawResponse['answers']['recommended_action']['probabilities'][$eval->recommendedAction] ?? 0.0);
+            $jevConfidentDefer = $eval->source === DecisionSource::JEV
+                && $eval->recommendedAction === 'throttle_to_digest'
+                && $jevActionProb >= 0.65;
+            $shouldDeferDaytime = ! $forceDaytime
+                && $withinWorkspaceHours
+                && $eval->criticalBlockerProb < 0.45
+                && $eval->cognitiveWeight <= 2
+                && ($explicitDeferCue || $jevConfidentDefer);
+
             if ((! $withinWorkspaceHours || ($preferredOutsideShift && ! $anyHealthyInShift && $eval->recoveryViolationProb >= 0.70))
                 && $eval->criticalBlockerProb < 0.65) {
                 $action = DecisionAction::THROTTLE;
@@ -73,7 +85,16 @@ class CircuitBreakerEngine
                 $protectedMember = $preferred;
                 $scheduledAt = $this->nextWorkStart($workspace, $now);
                 $protectedMember?->increment('protected_count');
-                $reason = "Di luar jam kerja ({$now->format('H:i')} WIB) & non-kritis: ditahan ke Morning Digest {$workspace->work_start} untuk melindungi pemulihan {$protectedMember?->name}.";
+                $reason = "Bisa besok (di luar jam kerja {$now->format('H:i')} WIB & non-kritis): ditahan ke Morning Digest {$workspace->work_start} WIB untuk melindungi pemulihan {$protectedMember?->name}.";
+            } elseif ($shouldDeferDaytime) {
+                $action = DecisionAction::THROTTLE;
+                $newStatus = TicketStatus::QUEUED_DIGEST;
+                $targetMember = null;
+                $protectedMember = $preferred;
+                $scheduledAt = $this->nextWorkStart($workspace, $now);
+                $protectedMember?->increment('protected_count');
+                $targetLabel = $preferred !== null ? "{$preferred->name} ({$preferred->role_title})" : 'tim';
+                $reason = "Bisa dikerjakan besok (prioritas rendah / non-mendesak): dijadwalkan ke Morning Digest {$workspace->work_start} WIB untuk menjaga fokus {$targetLabel}.";
             } elseif (! $withinWorkspaceHours && $eval->criticalBlockerProb >= 0.65) {
                 $standbyPool = $members
                     ->filter(fn (Member $m): bool => $m->isAvailable()
@@ -126,6 +147,7 @@ class CircuitBreakerEngine
                     $members,
                     $preferred,
                     $eval,
+                    $normalizedTicketText,
                 );
             }
 
@@ -226,6 +248,7 @@ class CircuitBreakerEngine
         Collection $members,
         ?Member $preferred,
         JevEvaluationResult $eval,
+        string $normalizedTicketText = '',
     ): array {
         if ($preferred === null) {
             if ($eval->criticalBlockerProb >= 0.65) {
@@ -257,12 +280,18 @@ class CircuitBreakerEngine
             || $projectedLoad >= $workspace->red_threshold;
 
         if (! $needsProtection) {
+            $urgency = $eval->criticalBlockerProb >= 0.65 ? 'Kerjakan sekarang (prioritas tinggi)' : 'Kerjakan hari ini';
+            $matched = $normalizedTicketText !== '' ? $this->fallback->matchedReasons($preferred, $normalizedTicketText) : [];
+            $fitDetail = $matched !== []
+                ? "cocok {$preferred->role_title} ({$preferred->department}: ".implode(', ', $matched).')'
+                : "sesuai peran {$preferred->role_title} ({$preferred->department})";
+
             return [
                 DecisionAction::ALLOW,
                 TicketStatus::ASSIGNED,
                 $preferred,
                 null,
-                "Kapasitas {$preferred->name} ({$preferred->active_load_pct}%) aman untuk menangani tiket ini.",
+                "{$urgency}: {$fitDetail}; kapasitas {$preferred->name} ({$preferred->active_load_pct}%) aman.",
             ];
         }
 

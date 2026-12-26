@@ -150,10 +150,10 @@ class JevDecisionService
         return [
             'is_critical_blocker' => [
                 'type' => 'noul',
-                'instructions' => 'Is this request a real urgent outage, operational stoppage, payment failure, safety/clinical emergency, or VIP blocker requiring immediate action?',
+                'instructions' => 'Must this task be worked on RIGHT NOW (urgent outage, payment/data failure, blocked users, emergency), or can it safely wait without blocking operations?',
                 'criteria' => [
-                    'true' => 'Mentions production outage, payment/checkout failure, 500/504 error, halted operations/supply, urgent emergency, or VIP blocker',
-                    'false' => 'Cosmetic change, non-critical UI/copy revision, routine inquiry, or scheduled report',
+                    'true' => 'Must handle now: production outage, payment/checkout failure, data not saving, 500/504 error, halted operations/supply, urgent emergency, or VIP blocker',
+                    'false' => 'Can wait or routine: cosmetic UI/copy edit, requests saying "bisa besok" / "tidak mendesak" / "tidak buru-buru", routine inquiry, or low-priority polish',
                 ],
             ],
             'violates_recovery_boundary' => [
@@ -190,17 +190,17 @@ class JevDecisionService
             ],
             'recommended_action' => [
                 'type' => 'choice',
-                'instructions' => 'Which circuit-breaker routing action best protects team capacity while handling urgency?',
+                'instructions' => 'Should this job be handled now, deferred to tomorrow morning digest, rerouted to a healthy peer, or tripped?',
                 'criteria' => [
-                    'allow' => 'Assign immediately to preferred member',
-                    'throttle_to_digest' => 'Defer non-critical request to morning digest',
-                    'reroute_to_peer' => 'Reroute to healthy peer to protect overloaded or focused member',
-                    'trip_circuit_breaker' => 'Trip circuit breaker and park/escalate task',
+                    'allow' => 'Work on it now and assign immediately to the best matching available member',
+                    'throttle_to_digest' => 'Can wait until tomorrow: defer non-critical, cosmetic, or explicitly deferrable ("bisa besok" / "tidak mendesak") task to morning digest',
+                    'reroute_to_peer' => 'Reroute to healthy peer in the matching specialization to protect overloaded or focused member',
+                    'trip_circuit_breaker' => 'Trip circuit breaker and park/escalate task because matching capacity is full',
                 ],
             ],
             'selected_member_id' => [
                 'type' => 'choice',
-                'instructions' => 'Which available member is the best owner by role, skills, division, and load? Prefer regular-shift members over standby backup during work hours.',
+                'instructions' => 'Which available member is the exact specialist for this job (e.g., UI/layout/mobile/buttons -> Frontend; API/database/server/payment -> Backend; poster/banner/assets -> Design/Creative; complaints/orders -> CS; or matching custom division)? Prefer regular-shift members over standby backup during work hours.',
                 'criteria' => $memberCriteria,
             ],
         ];

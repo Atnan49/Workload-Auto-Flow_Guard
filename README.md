@@ -94,7 +94,7 @@ npm run build
 php artisan serve
 ```
 
-Jika `JEV_API_KEY` di `.env` dikosongkan saat pengujian lokal, sistem otomatis memakai `DeterministicFallbackEvaluator`. Untuk memverifikasi seluruh suite pengujian otomatis (46 test, 422 assertion):
+Jika `JEV_API_KEY` di `.env` dikosongkan saat pengujian lokal, sistem otomatis memakai `DeterministicFallbackEvaluator`. Untuk memverifikasi seluruh suite pengujian otomatis (48 test, 435 assertion):
 
 ```bash
 php artisan test
